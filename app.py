@@ -8,6 +8,7 @@ import asyncio
 from datetime import datetime
 from typing import List, Optional
 from dotenv import load_dotenv
+import base64
 
 # Function to ensure .env file exists
 def ensure_env_file_exists():
@@ -67,6 +68,7 @@ app = FastAPI(
 # Ensure directories exist
 os.makedirs("outputs", exist_ok=True)
 os.makedirs("static", exist_ok=True)
+os.makedirs("sessions", exist_ok=True)
 
 # Mount directories for serving files
 app.mount("/outputs", StaticFiles(directory="outputs"), name="outputs")
@@ -190,8 +192,9 @@ async def root(request: Request):
     return templates.TemplateResponse(
         "tts.html",
         {
-            "request": request, 
+            "request": request,
             "voices": AVAILABLE_VOICES,
+            "DEFAULT_VOICE": DEFAULT_VOICE,
             "VOICE_TO_LANGUAGE": VOICE_TO_LANGUAGE,
             "AVAILABLE_LANGUAGES": AVAILABLE_LANGUAGES
         }
@@ -205,8 +208,9 @@ async def web_ui(request: Request):
     return templates.TemplateResponse(
         "tts.html",
         {
-            "request": request, 
-            "voices": AVAILABLE_VOICES, 
+            "request": request,
+            "voices": AVAILABLE_VOICES,
+            "DEFAULT_VOICE": DEFAULT_VOICE,
             "config": config,
             "VOICE_TO_LANGUAGE": VOICE_TO_LANGUAGE,
             "AVAILABLE_LANGUAGES": AVAILABLE_LANGUAGES
@@ -248,23 +252,225 @@ async def save_config(request: Request):
 async def restart_server():
     """Restart the server by touching a file that triggers Uvicorn's reload"""
     import threading
-    
+
     def touch_restart_file():
         # Wait a moment to let the response get back to the client
         time.sleep(0.5)
-        
+
         # Create or update restart.flag file to trigger reload
         restart_file = "restart.flag"
         with open(restart_file, "w") as f:
             f.write(str(time.time()))
-            
+
         print("🔄 Restart flag created, server will reload momentarily...")
-    
+
     # Start the touch operation in a separate thread
     threading.Thread(target=touch_restart_file, daemon=True).start()
-    
+
     # Return success response
     return JSONResponse(content={"status": "ok", "message": "Server is restarting. Please wait a moment..."})
+
+# Session management endpoints
+def load_session_order():
+    """Load session order from file"""
+    order_file = os.path.join("sessions", ".session_order")
+    if os.path.exists(order_file):
+        try:
+            with open(order_file, "r") as f:
+                return json.load(f)
+        except:
+            return []
+    return []
+
+def save_session_order_to_file(order):
+    """Save session order to file"""
+    order_file = os.path.join("sessions", ".session_order")
+    try:
+        with open(order_file, "w") as f:
+            json.dump(order, f)
+        return True
+    except Exception as e:
+        print(f"Error saving session order: {e}")
+        return False
+
+@app.get("/sessions")
+async def list_sessions():
+    """List all saved sessions"""
+    try:
+        session_files = [f for f in os.listdir("sessions") if f.endswith(".session")]
+        sessions = []
+        for file in session_files:
+            filepath = os.path.join("sessions", file)
+            # Read the file to get the original name
+            try:
+                with open(filepath, "r") as f:
+                    session_data = json.load(f)
+                    session_id = session_data.get("name", file.replace(".session", ""))
+            except:
+                # Fallback to filename if we can't read the file
+                session_id = file.replace(".session", "")
+
+            # Get modification time
+            mtime = os.path.getmtime(filepath)
+            # Store both the display name and the encoded filename
+            encoded_filename = file.replace(".session", "")
+            sessions.append({
+                "id": session_id,
+                "encoded_id": encoded_filename,
+                "modified": mtime
+            })
+
+        # Load saved order
+        saved_order = load_session_order()
+
+        # Sort sessions by saved order, then by modification time for new sessions
+        if saved_order:
+            # Create a mapping of encoded_id to session
+            session_map = {s["encoded_id"]: s for s in sessions}
+
+            # Build ordered list based on saved order
+            ordered_sessions = []
+            for encoded_id in saved_order:
+                if encoded_id in session_map:
+                    ordered_sessions.append(session_map[encoded_id])
+                    del session_map[encoded_id]
+
+            # Add any new sessions that weren't in the saved order
+            remaining = sorted(session_map.values(), key=lambda x: x["modified"], reverse=True)
+            ordered_sessions.extend(remaining)
+
+            sessions = ordered_sessions
+        else:
+            # Sort by modification time, newest first
+            sessions.sort(key=lambda x: x["modified"], reverse=True)
+
+        return JSONResponse(content={"status": "ok", "sessions": sessions})
+    except Exception as e:
+        return JSONResponse(status_code=500, content={"status": "error", "message": str(e)})
+
+@app.post("/sessions/save")
+async def save_session(request: Request):
+    """Save a session with encoded prompt"""
+    try:
+        data = await request.json()
+        session_id = data.get("session_id")
+        prompt = data.get("prompt", "")
+        voice = data.get("voice", DEFAULT_VOICE)
+
+        if not session_id:
+            return JSONResponse(status_code=400, content={"status": "error", "message": "Session name is required"})
+
+        if not session_id.strip():
+            return JSONResponse(status_code=400, content={"status": "error", "message": "Session name cannot be empty"})
+
+        if not prompt:
+            return JSONResponse(status_code=400, content={"status": "error", "message": "Cannot save session with empty text"})
+
+        # Validate session name length
+        if len(session_id) > 100:
+            return JSONResponse(status_code=400, content={"status": "error", "message": "Session name too long (max 100 characters)"})
+
+        # Encode the prompt
+        try:
+            encoded_prompt = base64.b64encode(prompt.encode('utf-8')).decode('utf-8')
+        except Exception as e:
+            return JSONResponse(status_code=400, content={"status": "error", "message": f"Failed to encode prompt: {str(e)}"})
+
+        # Encode the filename to handle special characters
+        try:
+            encoded_filename = base64.urlsafe_b64encode(session_id.encode('utf-8')).decode('utf-8')
+        except Exception as e:
+            return JSONResponse(status_code=400, content={"status": "error", "message": f"Invalid session name: {str(e)}"})
+
+        # Save session data
+        session_data = {
+            "name": session_id,  # Store original name in the file
+            "prompt": encoded_prompt,
+            "voice": voice,
+            "saved_at": datetime.now().isoformat()
+        }
+
+        filepath = os.path.join("sessions", f"{encoded_filename}.session")
+
+        try:
+            with open(filepath, "w") as f:
+                json.dump(session_data, f)
+        except PermissionError:
+            return JSONResponse(status_code=500, content={"status": "error", "message": "Permission denied: Cannot write to sessions directory"})
+        except OSError as e:
+            return JSONResponse(status_code=500, content={"status": "error", "message": f"Failed to save session file: {str(e)}"})
+
+        return JSONResponse(content={"status": "ok", "message": "Session saved successfully"})
+    except json.JSONDecodeError:
+        return JSONResponse(status_code=400, content={"status": "error", "message": "Invalid JSON data"})
+    except Exception as e:
+        return JSONResponse(status_code=500, content={"status": "error", "message": f"Unexpected error: {str(e)}"})
+
+@app.get("/sessions/{encoded_id}")
+async def load_session(encoded_id: str):
+    """Load a session and decode the prompt"""
+    try:
+        # The encoded_id is already the base64-encoded filename
+        filepath = os.path.join("sessions", f"{encoded_id}.session")
+
+        if not os.path.exists(filepath):
+            return JSONResponse(status_code=404, content={"status": "error", "message": "Session not found"})
+
+        with open(filepath, "r") as f:
+            session_data = json.load(f)
+
+        # Decode the prompt
+        decoded_prompt = base64.b64decode(session_data["prompt"]).decode('utf-8')
+
+        return JSONResponse(content={
+            "status": "ok",
+            "name": session_data.get("name", "Unnamed"),
+            "prompt": decoded_prompt,
+            "voice": session_data.get("voice", DEFAULT_VOICE),
+            "saved_at": session_data.get("saved_at")
+        })
+    except Exception as e:
+        return JSONResponse(status_code=500, content={"status": "error", "message": str(e)})
+
+@app.delete("/sessions/{encoded_id}")
+async def delete_session(encoded_id: str):
+    """Delete a session"""
+    try:
+        # The encoded_id is already the base64-encoded filename
+        filepath = os.path.join("sessions", f"{encoded_id}.session")
+
+        if not os.path.exists(filepath):
+            return JSONResponse(status_code=404, content={"status": "error", "message": "Session not found"})
+
+        os.remove(filepath)
+
+        # Update session order to remove deleted session
+        saved_order = load_session_order()
+        if encoded_id in saved_order:
+            saved_order.remove(encoded_id)
+            save_session_order_to_file(saved_order)
+
+        return JSONResponse(content={"status": "ok", "message": "Session deleted successfully"})
+    except Exception as e:
+        return JSONResponse(status_code=500, content={"status": "error", "message": str(e)})
+
+@app.post("/sessions/reorder")
+async def reorder_sessions(request: Request):
+    """Save the new session order"""
+    try:
+        data = await request.json()
+        order = data.get("order", [])
+
+        if not isinstance(order, list):
+            return JSONResponse(status_code=400, content={"status": "error", "message": "Order must be a list"})
+
+        # Save the order
+        if save_session_order_to_file(order):
+            return JSONResponse(content={"status": "ok", "message": "Session order saved successfully"})
+        else:
+            return JSONResponse(status_code=500, content={"status": "error", "message": "Failed to save session order"})
+    except Exception as e:
+        return JSONResponse(status_code=500, content={"status": "error", "message": str(e)})
 
 def get_current_config():
     """Read current configuration from .env.example and .env files"""
@@ -313,6 +519,7 @@ async def generate_from_web(
                 "request": request,
                 "error": "Please enter some text.",
                 "voices": AVAILABLE_VOICES,
+                "DEFAULT_VOICE": DEFAULT_VOICE,
                 "VOICE_TO_LANGUAGE": VOICE_TO_LANGUAGE,
                 "AVAILABLE_LANGUAGES": AVAILABLE_LANGUAGES
             }
@@ -348,6 +555,7 @@ async def generate_from_web(
             "output_file": output_path,
             "generation_time": generation_time,
             "voices": AVAILABLE_VOICES,
+            "DEFAULT_VOICE": DEFAULT_VOICE,
             "VOICE_TO_LANGUAGE": VOICE_TO_LANGUAGE,
             "AVAILABLE_LANGUAGES": AVAILABLE_LANGUAGES
         }

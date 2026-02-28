@@ -3,9 +3,11 @@ services:
     container_name: orpheus-fastapi
     build:
       context: .
-      dockerfile: Dockerfile.cpu  
+      dockerfile: Dockerfile.cpu
     ports:
       - "5005:5005"
+    volumes:
+      - ./sessions:/app/sessions
     env_file:
       - .env
     environment:

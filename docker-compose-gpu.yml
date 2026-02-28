@@ -6,6 +6,9 @@ services:
       dockerfile: Dockerfile.gpu
     ports:
       - "5005:5005"
+    volumes:
+      - ./sessions:/app/sessions
+      - ./templates:/app/templates
     env_file:
       - .env
     environment:

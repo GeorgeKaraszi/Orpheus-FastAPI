@@ -75,6 +75,7 @@
     }
   </style>
   <script src="https://cdn.jsdelivr.net/npm/wavesurfer.js@6/dist/wavesurfer.min.js"></script>
+  <script src="https://unpkg.com/wavesurfer.js@6/dist/plugin/wavesurfer.regions.min.js"></script>
 </head>
 <body class="h-full">
   <div class="min-h-full">
@@ -130,11 +131,36 @@
         </div>
         {% endif %}
         
+        <!-- Sessions panel -->
+        <div class="bg-dark-800 shadow-lg rounded-lg overflow-hidden border border-dark-700 mb-6">
+          <div class="p-6">
+            <div class="flex items-center justify-between mb-4">
+              <h2 class="text-lg font-medium text-white">Sessions</h2>
+              <button id="save-session-btn" type="button" class="btn-primary bg-purple-600 hover:bg-purple-700 active:bg-purple-800 text-sm">
+                <svg class="h-4 w-4 inline mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7H5a2 2 0 00-2 2v9a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-3m-1 4l-3 3m0 0l-3-3m3 3V4"></path>
+                </svg>
+                Save Current
+              </button>
+            </div>
+
+            <!-- Session list -->
+            <div id="session-list" class="space-y-2">
+              <p class="text-sm text-purple-300">No sessions saved yet</p>
+            </div>
+          </div>
+        </div>
+
         <!-- TTS form -->
         <div class="bg-dark-800 shadow-lg rounded-lg overflow-hidden border border-dark-700">
           <form id="tts-form" class="flex flex-col">
             <div class="p-6">
-              <h2 class="text-lg font-medium text-white mb-4">Generate Speech</h2>
+              <div class="flex items-center justify-between mb-4">
+                <h2 class="text-lg font-medium text-white">Generate Speech</h2>
+                <span id="active-session-indicator" class="text-sm text-purple-400 hidden">
+                  Session: <span id="active-session-name" class="font-medium"></span>
+                </span>
+              </div>
               
               <!-- Text input -->
               <div class="mb-6">
@@ -257,7 +283,7 @@
                     </div>
                     <div>
                       <label for="speed" class="block text-sm font-medium text-white mb-1">Speed</label>
-                      <input type="range" id="speed" name="speed" min="0.5" max="1.5" step="0.1" value="1.0" 
+                      <input type="range" id="speed" name="speed" min="0.5" max="1.5" step="0.1" value="1.0"
                         class="mt-1 w-full h-2 bg-dark-600 rounded-lg appearance-none cursor-pointer">
                       <div class="flex justify-between text-xs text-purple-300 mt-1">
                         <span>Slower</span>
@@ -400,6 +426,26 @@
     </div>
   </div>
 
+  <!-- Save session modal -->
+  <div id="save-session-modal" class="hidden fixed inset-0 bg-dark-900 bg-opacity-75 flex items-center justify-center z-50">
+    <div class="bg-dark-800 p-6 rounded-lg shadow-lg border border-dark-700 max-w-md w-full mx-4">
+      <h3 class="text-lg font-medium text-white mb-4">Save Session</h3>
+      <div class="mb-4">
+        <label for="session-name-input" class="block text-sm font-medium text-white mb-2">Session Name</label>
+        <input type="text" id="session-name-input" placeholder="Enter session name..."
+               class="block w-full rounded-md border-dark-600 bg-dark-700 text-white shadow-sm focus:border-primary-500 focus:ring-primary-500 sm:text-sm px-3 py-2">
+      </div>
+      <div class="flex justify-end space-x-3">
+        <button id="cancel-save-session" type="button" class="px-4 py-2 text-sm font-medium text-white bg-dark-700 hover:bg-dark-600 rounded-md">
+          Cancel
+        </button>
+        <button id="confirm-save-session" type="button" class="btn-primary bg-purple-600 hover:bg-purple-700 text-sm">
+          Save
+        </button>
+      </div>
+    </div>
+  </div>
+
   <!-- Audio player template (used for dynamic insertion) -->
   <template id="audio-player-template">
     <div class="mt-8 bg-dark-800 shadow-lg rounded-lg overflow-hidden border border-dark-700">
@@ -410,6 +456,58 @@
           <div id="waveform" class="w-full h-24"></div>
         </div>
         
+        <div class="mb-4">
+          <div class="flex items-center justify-between mb-2">
+            <h3 class="text-sm font-medium text-white">Editing Tools</h3>
+            <div class="text-xs text-purple-300">
+              <span id="edit-mode-indicator">Click and drag on waveform to select region</span>
+            </div>
+          </div>
+          <div class="flex flex-wrap items-center gap-2 mb-3">
+            <button id="enable-region-btn" class="inline-flex items-center px-3 py-1.5 border border-purple-700 rounded-md shadow-sm text-xs font-medium text-white bg-purple-600 hover:bg-purple-700 focus:outline-none focus:ring-2 focus:ring-purple-500">
+              <svg class="h-4 w-4 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 15l-2 5L9 9l11 4-5 2zm0 0l5 5M7.188 2.239l.777 2.897M5.136 7.965l-2.898-.777M13.95 4.05l-2.122 2.122m-5.657 5.656l-2.12 2.122"></path>
+              </svg>
+              Select Region
+            </button>
+            <button id="delete-region-btn" class="inline-flex items-center px-3 py-1.5 border border-red-700 rounded-md shadow-sm text-xs font-medium text-white bg-red-600 hover:bg-red-700 focus:outline-none focus:ring-2 focus:ring-red-500 disabled:opacity-50 disabled:cursor-not-allowed" disabled>
+              <svg class="h-4 w-4 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path>
+              </svg>
+              Delete Region
+            </button>
+            <button id="insert-silence-btn" class="inline-flex items-center px-3 py-1.5 border border-yellow-700 rounded-md shadow-sm text-xs font-medium text-white bg-yellow-600 hover:bg-yellow-700 focus:outline-none focus:ring-2 focus:ring-yellow-500 disabled:opacity-50 disabled:cursor-not-allowed" disabled>
+              <svg class="h-4 w-4 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6v6m0 0v6m0-6h6m-6 0H6"></path>
+              </svg>
+              Insert Silence
+            </button>
+            <button id="clear-regions-btn" class="inline-flex items-center px-3 py-1.5 border border-dark-600 rounded-md shadow-sm text-xs font-medium text-white bg-dark-700 hover:bg-dark-600 focus:outline-none focus:ring-2 focus:ring-dark-500">
+              <svg class="h-4 w-4 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path>
+              </svg>
+              Clear Selection
+            </button>
+            <button id="undo-edit-btn" class="inline-flex items-center px-3 py-1.5 border border-dark-600 rounded-md shadow-sm text-xs font-medium text-white bg-dark-700 hover:bg-dark-600 focus:outline-none focus:ring-2 focus:ring-dark-500 disabled:opacity-50 disabled:cursor-not-allowed" disabled>
+              <svg class="h-4 w-4 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 10h10a8 8 0 018 8v2M3 10l6 6m-6-6l6-6"></path>
+              </svg>
+              Undo
+            </button>
+          </div>
+
+          <div class="bg-dark-900 rounded-md p-3">
+            <label for="gain" class="block text-sm font-medium text-white mb-2">Volume Boost</label>
+            <input type="range" id="gain" name="gain" min="0.5" max="5.0" step="0.1" value="1.0"
+              class="w-full h-2 bg-dark-600 rounded-lg appearance-none cursor-pointer">
+            <div class="flex justify-between text-xs text-purple-300 mt-1">
+              <span>Quieter (0.5x)</span>
+              <span id="gain-value" class="font-medium">1.0x</span>
+              <span>Louder (5.0x)</span>
+            </div>
+          </div>
+        </div>
+
         <div class="flex flex-wrap items-center justify-between gap-4">
           <div class="flex items-center space-x-4">
             <button id="play-btn" class="inline-flex items-center px-4 py-2 border border-primary-700 rounded-md shadow-sm text-sm font-medium text-white bg-primary-600 hover:bg-primary-700 focus:outline-none focus:ring-2 focus:ring-primary-500 focus:ring-offset-dark-800 focus:ring-offset-2">
@@ -422,12 +520,18 @@
               <svg class="h-5 w-5 mr-2" fill="currentColor" viewBox="0 0 20 20">
                 <path fill-rule="evenodd" d="M3 17a1 1 0 011-1h12a1 1 0 110 2H4a1 1 0 01-1-1zm3.293-7.707a1 1 0 011.414 0L9 10.586V3a1 1 0 112 0v7.586l1.293-1.293a1 1 0 111.414 1.414l-3 3a1 1 0 01-1.414 0l-3-3a1 1 0 010-1.414z" clip-rule="evenodd" />
               </svg>
-              Download
+              Download Original
             </a>
+            <button id="download-edited-btn" class="inline-flex items-center px-4 py-2 border border-green-700 rounded-md shadow-sm text-sm font-medium text-white bg-green-600 hover:bg-green-700 focus:outline-none focus:ring-2 focus:ring-green-500 focus:ring-offset-dark-800 focus:ring-offset-2 disabled:opacity-50 disabled:cursor-not-allowed" disabled>
+              <svg class="h-5 w-5 mr-2" fill="currentColor" viewBox="0 0 20 20">
+                <path fill-rule="evenodd" d="M3 17a1 1 0 011-1h12a1 1 0 110 2H4a1 1 0 01-1-1zm3.293-7.707a1 1 0 011.414 0L9 10.586V3a1 1 0 112 0v7.586l1.293-1.293a1 1 0 111.414 1.414l-3 3a1 1 0 01-1.414 0l-3-3a1 1 0 010-1.414z" clip-rule="evenodd" />
+              </svg>
+              Download Edited
+            </button>
           </div>
           <div class="text-sm text-purple-300">
-            Voice: <span id="voice-name" class="font-medium"></span> • 
-            Duration: <span id="audio-duration" class="font-medium">--:--</span> • 
+            Voice: <span id="voice-name" class="font-medium"></span> •
+            Duration: <span id="audio-duration" class="font-medium">--:--</span> •
             Generated in: <span id="generation-time" class="font-medium"></span>s
           </div>
         </div>
@@ -440,6 +544,10 @@
     document.addEventListener('DOMContentLoaded', function() {
       // Global variables
       let wavesurfer;
+      let currentAudioBuffer = null;
+      let editHistory = [];
+      let selectedRegion = null;
+      let isProcessingEdit = false;
       // Character counter
       const textArea = document.getElementById('text');
       const charCount = document.getElementById('char-count');
@@ -534,21 +642,239 @@
       // Speed slider
       const speedSlider = document.getElementById('speed');
       const speedValue = document.getElementById('speed-value');
-      
+
       speedSlider.addEventListener('input', function() {
         speedValue.textContent = speedSlider.value;
       });
-      
+
+      // Gain slider - will be initialized in setupEditingControls() after audio player is created
+      let gainSlider;
+      let gainValue;
+      let initialGainValue = 1.0;
+
       // No preview buttons in this version
       
+      // Audio editing functions
+      async function loadAudioBuffer(url) {
+        const response = await fetch(url);
+        const arrayBuffer = await response.arrayBuffer();
+        const audioContext = new (window.AudioContext || window.webkitAudioContext)();
+        return await audioContext.decodeAudioData(arrayBuffer);
+      }
+
+      function audioBufferToWav(audioBuffer, applyGain = false) {
+        const numOfChan = audioBuffer.numberOfChannels;
+        const length = audioBuffer.length * numOfChan * 2 + 44;
+        const buffer = new ArrayBuffer(length);
+        const view = new DataView(buffer);
+        const channels = [];
+        let offset = 0;
+        let pos = 0;
+
+        // Get current gain value if applying
+        const gainSliderElement = document.getElementById('gain');
+        const gainMultiplier = applyGain && gainSliderElement ? parseFloat(gainSliderElement.value) : 1.0;
+
+        // Write WAV header
+        setUint32(0x46464952); // "RIFF"
+        setUint32(length - 8); // file length - 8
+        setUint32(0x45564157); // "WAVE"
+        setUint32(0x20746d66); // "fmt " chunk
+        setUint32(16); // length = 16
+        setUint16(1); // PCM (uncompressed)
+        setUint16(numOfChan);
+        setUint32(audioBuffer.sampleRate);
+        setUint32(audioBuffer.sampleRate * 2 * numOfChan); // avg. bytes/sec
+        setUint16(numOfChan * 2); // block-align
+        setUint16(16); // 16-bit
+        setUint32(0x61746164); // "data" - chunk
+        setUint32(length - pos - 4); // chunk length
+
+        // Write interleaved data
+        for (let i = 0; i < audioBuffer.numberOfChannels; i++) {
+          channels.push(audioBuffer.getChannelData(i));
+        }
+
+        while (pos < length) {
+          for (let i = 0; i < numOfChan; i++) {
+            let sample = channels[i][offset] * gainMultiplier;
+            sample = Math.max(-1, Math.min(1, sample)); // Clamp after gain
+            sample = sample < 0 ? sample * 0x8000 : sample * 0x7FFF;
+            view.setInt16(pos, sample, true);
+            pos += 2;
+          }
+          offset++;
+        }
+
+        function setUint16(data) {
+          view.setUint16(pos, data, true);
+          pos += 2;
+        }
+
+        function setUint32(data) {
+          view.setUint32(pos, data, true);
+          pos += 4;
+        }
+
+        return new Blob([buffer], { type: 'audio/wav' });
+      }
+
+      function deleteRegionFromBuffer(audioBuffer, startTime, endTime) {
+        const sampleRate = audioBuffer.sampleRate;
+        const numberOfChannels = audioBuffer.numberOfChannels;
+
+        const startSample = Math.floor(startTime * sampleRate);
+        const endSample = Math.floor(endTime * sampleRate);
+        const newLength = audioBuffer.length - (endSample - startSample);
+
+        const audioContext = new (window.AudioContext || window.webkitAudioContext)();
+        const newBuffer = audioContext.createBuffer(numberOfChannels, newLength, sampleRate);
+
+        for (let channel = 0; channel < numberOfChannels; channel++) {
+          const oldData = audioBuffer.getChannelData(channel);
+          const newData = newBuffer.getChannelData(channel);
+
+          // Copy data before the deleted region
+          for (let i = 0; i < startSample; i++) {
+            newData[i] = oldData[i];
+          }
+
+          // Copy data after the deleted region
+          for (let i = endSample; i < audioBuffer.length; i++) {
+            newData[i - (endSample - startSample)] = oldData[i];
+          }
+        }
+
+        return newBuffer;
+      }
+
+      function insertSilenceInBuffer(audioBuffer, startTime, duration) {
+        const sampleRate = audioBuffer.sampleRate;
+        const numberOfChannels = audioBuffer.numberOfChannels;
+
+        const startSample = Math.floor(startTime * sampleRate);
+        const silenceSamples = Math.floor(duration * sampleRate);
+        const newLength = audioBuffer.length + silenceSamples;
+
+        const audioContext = new (window.AudioContext || window.webkitAudioContext)();
+        const newBuffer = audioContext.createBuffer(numberOfChannels, newLength, sampleRate);
+
+        for (let channel = 0; channel < numberOfChannels; channel++) {
+          const oldData = audioBuffer.getChannelData(channel);
+          const newData = newBuffer.getChannelData(channel);
+
+          // Copy data before insertion point
+          for (let i = 0; i < startSample; i++) {
+            newData[i] = oldData[i];
+          }
+
+          // Silence is already 0 (default), so skip
+
+          // Copy data after insertion point
+          for (let i = startSample; i < audioBuffer.length; i++) {
+            newData[i + silenceSamples] = oldData[i];
+          }
+        }
+
+        return newBuffer;
+      }
+
+      async function updateWaveformFromBuffer(audioBuffer) {
+        const blob = audioBufferToWav(audioBuffer);
+
+        // Clear regions before loading new audio
+        if (wavesurfer && wavesurfer.regions) {
+          wavesurfer.regions.clear();
+        }
+        selectedRegion = null;
+
+        // Load the new waveform and wait for it to be ready
+        return new Promise((resolve) => {
+          wavesurfer.once('ready', function() {
+            // Update buffer AFTER waveform is loaded
+            currentAudioBuffer = audioBuffer;
+            console.log(`Waveform updated. New duration: ${audioBuffer.duration.toFixed(3)}s`);
+
+            // Enable download edited button
+            document.getElementById('download-edited-btn').disabled = false;
+
+            // Re-enable drag selection after loading
+            if (document.getElementById('enable-region-btn').classList.contains('ring-2')) {
+              wavesurfer.enableDragSelection({
+                color: 'rgba(168, 85, 247, 0.3)'
+              });
+            }
+
+            resolve();
+          });
+
+          wavesurfer.loadBlob(blob);
+        });
+      }
+
+      // Function to setup wavesurfer region event handlers
+      function setupWavesurferRegionHandlers() {
+        // Handle region updates
+        wavesurfer.on('region-created', function(region) {
+          console.log(`Region created: ${region.start.toFixed(3)}s to ${region.end.toFixed(3)}s`);
+
+          // Remove other regions to only allow one at a time
+          Object.keys(wavesurfer.regions.list).forEach(id => {
+            if (id !== region.id) {
+              wavesurfer.regions.list[id].remove();
+            }
+          });
+
+          selectedRegion = region;
+          document.getElementById('delete-region-btn').disabled = false;
+          document.getElementById('insert-silence-btn').disabled = false;
+        });
+
+        wavesurfer.on('region-update-end', function(region) {
+          console.log(`Region updated: ${region.start.toFixed(3)}s to ${region.end.toFixed(3)}s`);
+          selectedRegion = region;
+        });
+
+        wavesurfer.on('region-removed', function(region) {
+          if (selectedRegion && selectedRegion.id === region.id) {
+            selectedRegion = null;
+            document.getElementById('delete-region-btn').disabled = true;
+            document.getElementById('insert-silence-btn').disabled = true;
+          }
+        });
+      }
+
       // Function to initialize WaveSurfer
       function initWaveSurfer(audioPath) {
         // If wavesurfer already exists, destroy it to prevent memory leaks
         if (wavesurfer) {
           wavesurfer.destroy();
         }
-        
-        // Create new wavesurfer instance
+
+        // Reset state
+        selectedRegion = null;
+        currentAudioBuffer = null;
+        editHistory = [];
+        isProcessingEdit = false;
+
+        // Reset UI
+        document.getElementById('delete-region-btn').disabled = true;
+        document.getElementById('insert-silence-btn').disabled = true;
+        document.getElementById('undo-edit-btn').disabled = true;
+        document.getElementById('download-edited-btn').disabled = true;
+        document.getElementById('enable-region-btn').classList.remove('ring-2', 'ring-purple-400');
+        document.getElementById('edit-mode-indicator').textContent = 'Click and drag on waveform to select region';
+
+        // Reset gain slider (only if it exists)
+        const gainSliderElement = document.getElementById('gain');
+        const gainValueElement = document.getElementById('gain-value');
+        if (gainSliderElement && gainValueElement) {
+          gainSliderElement.value = 1.0;
+          gainValueElement.textContent = '1.0x';
+          initialGainValue = 1.0;
+        }
+
+        // Create new wavesurfer instance with regions plugin
         wavesurfer = WaveSurfer.create({
           container: '#waveform',
           waveColor: '#38bdf8',
@@ -559,17 +885,74 @@
           cursorWidth: 1,
           height: 80,
           barGap: 2,
-          responsive: true
+          responsive: true,
+          plugins: [
+            WaveSurfer.regions.create({
+              regionsMinLength: 0.1,
+              dragSelection: false,
+              color: 'rgba(168, 85, 247, 0.3)'
+            })
+          ]
         });
-        
-        wavesurfer.load('/' + audioPath);
-        
+
+        // Add gain node to audio chain once backend is created
         wavesurfer.on('ready', function() {
+          if (wavesurfer.backend && wavesurfer.backend.ac) {
+            const audioContext = wavesurfer.backend.ac;
+            const gainNode = audioContext.createGain();
+            const gainSliderElement = document.getElementById('gain');
+            const currentGain = gainSliderElement ? parseFloat(gainSliderElement.value) : 1.0;
+            gainNode.gain.value = currentGain;
+
+            // Insert gain node between source and destination
+            if (wavesurfer.backend.gainNode) {
+              // Already exists, just update value
+              wavesurfer.backend.gainNode.gain.value = currentGain;
+            } else {
+              // Create and insert into audio chain
+              wavesurfer.backend.gainNode = gainNode;
+              wavesurfer.backend.setFilter(gainNode);
+            }
+          }
+        });
+
+        // Setup region event handlers
+        setupWavesurferRegionHandlers();
+
+        wavesurfer.load('/' + audioPath);
+
+        // Use 'once' instead of 'on' to only run this on initial load, not on every blob load
+        wavesurfer.once('ready', function() {
           const duration = wavesurfer.getDuration();
           const minutes = Math.floor(duration / 60);
           const seconds = Math.floor(duration % 60);
-          document.getElementById('audio-duration').textContent = 
+          document.getElementById('audio-duration').textContent =
             `${minutes}:${seconds < 10 ? '0' + seconds : seconds}`;
+
+          // Load audio buffer for editing (only on initial load)
+          loadAudioBuffer('/' + audioPath).then(buffer => {
+            currentAudioBuffer = buffer;
+            editHistory = [buffer];
+            console.log(`Initial audio buffer loaded: ${buffer.duration.toFixed(3)}s`);
+          });
+        });
+
+        // Handle audio finishing - switch back to Play button
+        wavesurfer.on('finish', function() {
+          const playBtn = document.getElementById('play-btn');
+          playBtn.innerHTML = `
+            <svg class="h-5 w-5 mr-2" fill="currentColor" viewBox="0 0 20 20">
+              <path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zM9.555 7.168A1 1 0 008 8v4a1 1 0 001.555.832l3-2a1 1 0 000-1.664l-3-2z" clip-rule="evenodd" />
+            </svg>
+            Play
+          `;
+        });
+
+        // Handle window resize to adjust waveform
+        window.addEventListener('resize', function() {
+          if (wavesurfer) {
+            wavesurfer.drawBuffer();
+          }
         });
         
         // Play button
@@ -613,9 +996,12 @@
         document.getElementById('voice-name').textContent = response.voice.charAt(0).toUpperCase() + response.voice.slice(1);
         document.getElementById('generation-time').textContent = response.generation_time;
         document.getElementById('download-link').href = '/' + response.output_file;
-        
+
         // Initialize waveform
         initWaveSurfer(response.output_file);
+
+        // Setup editing controls every time (buttons are recreated from template)
+        setupEditingControls();
       }
       
       // Form submission handler
@@ -835,6 +1221,497 @@
       
       // Load configuration values when page loads
       loadConfigValues();
+
+      // Session management
+      let activeSessionId = null;
+
+      // Load sessions list
+      async function loadSessions() {
+        try {
+          const response = await fetch('/sessions');
+          if (!response.ok) throw new Error('Failed to load sessions');
+
+          const data = await response.json();
+          const sessionList = document.getElementById('session-list');
+
+          if (data.sessions.length === 0) {
+            sessionList.innerHTML = '<p class="text-sm text-purple-300">No sessions saved yet</p>';
+            return;
+          }
+
+          sessionList.innerHTML = '';
+          data.sessions.forEach(session => {
+            const sessionItem = document.createElement('div');
+            sessionItem.className = 'flex items-center justify-between p-3 bg-dark-700 rounded-md hover:bg-dark-600 transition-colors';
+            sessionItem.draggable = true;
+            sessionItem.dataset.sessionId = session.id;
+            sessionItem.dataset.encodedId = session.encoded_id;
+
+            const modifiedDate = new Date(session.modified * 1000).toLocaleString();
+
+            sessionItem.innerHTML = `
+              <div class="flex items-center space-x-2 flex-1 min-w-0">
+                <div class="drag-handle cursor-move text-purple-400 hover:text-purple-300 p-1 flex-shrink-0" title="Drag to reorder">
+                  <svg class="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 8h16M4 16h16"></path>
+                  </svg>
+                </div>
+                <div class="flex-1 cursor-pointer load-session-trigger min-w-0">
+                  <span class="text-white font-medium">${session.id}</span>
+                  <span class="text-xs text-purple-300 ml-2">${modifiedDate}</span>
+                </div>
+              </div>
+              <div class="flex space-x-2 flex-shrink-0">
+                <button class="delete-session-btn text-red-400 hover:text-red-300 p-1" data-session-id="${session.id}" title="Delete session">
+                  <svg class="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path>
+                  </svg>
+                </button>
+              </div>
+            `;
+
+            sessionList.appendChild(sessionItem);
+          });
+
+          // Add event listeners
+          // Click anywhere on session item to load it
+          document.querySelectorAll('#session-list > div[draggable="true"]').forEach(item => {
+            item.addEventListener('click', function(e) {
+              // Don't trigger if clicking on drag handle or delete button
+              if (e.target.closest('.drag-handle') || e.target.closest('.delete-session-btn')) {
+                return;
+              }
+              loadSession(this.dataset.encodedId, this.dataset.sessionId);
+            });
+          });
+
+          document.querySelectorAll('.delete-session-btn').forEach(btn => {
+            btn.addEventListener('click', function(e) {
+              e.stopPropagation();
+              const parent = this.closest('[data-encoded-id]');
+              deleteSession(parent.dataset.encodedId, parent.dataset.sessionId);
+            });
+          });
+
+          // Add drag and drop event listeners
+          setupDragAndDrop();
+
+        } catch (error) {
+          console.error('Error loading sessions:', error);
+        }
+      }
+
+      // Drag and drop functionality
+      let draggedElement = null;
+
+      function setupDragAndDrop() {
+        const sessionItems = document.querySelectorAll('#session-list > div[draggable="true"]');
+
+        sessionItems.forEach(item => {
+          item.addEventListener('dragstart', handleDragStart);
+          item.addEventListener('dragover', handleDragOver);
+          item.addEventListener('drop', handleDrop);
+          item.addEventListener('dragend', handleDragEnd);
+          item.addEventListener('dragenter', handleDragEnter);
+          item.addEventListener('dragleave', handleDragLeave);
+        });
+      }
+
+      function handleDragStart(e) {
+        draggedElement = this;
+        e.dataTransfer.effectAllowed = 'move';
+        e.dataTransfer.setData('text/html', this.innerHTML);
+        this.classList.add('opacity-50');
+      }
+
+      function handleDragOver(e) {
+        if (e.preventDefault) {
+          e.preventDefault();
+        }
+        e.dataTransfer.dropEffect = 'move';
+        return false;
+      }
+
+      function handleDragEnter(e) {
+        if (this !== draggedElement) {
+          this.classList.add('border-2', 'border-primary-500');
+        }
+      }
+
+      function handleDragLeave(e) {
+        this.classList.remove('border-2', 'border-primary-500');
+      }
+
+      function handleDrop(e) {
+        if (e.stopPropagation) {
+          e.stopPropagation();
+        }
+
+        this.classList.remove('border-2', 'border-primary-500');
+
+        if (draggedElement !== this) {
+          // Get all session items
+          const sessionList = document.getElementById('session-list');
+          const items = Array.from(sessionList.querySelectorAll('div[draggable="true"]'));
+
+          const draggedIndex = items.indexOf(draggedElement);
+          const targetIndex = items.indexOf(this);
+
+          // Reorder in DOM
+          if (draggedIndex < targetIndex) {
+            this.parentNode.insertBefore(draggedElement, this.nextSibling);
+          } else {
+            this.parentNode.insertBefore(draggedElement, this);
+          }
+
+          // Save new order to backend
+          saveSessionOrder();
+        }
+
+        return false;
+      }
+
+      function handleDragEnd(e) {
+        this.classList.remove('opacity-50');
+
+        // Remove all drag styling
+        document.querySelectorAll('#session-list > div[draggable="true"]').forEach(item => {
+          item.classList.remove('border-2', 'border-primary-500', 'opacity-50');
+        });
+      }
+
+      async function saveSessionOrder() {
+        const sessionList = document.getElementById('session-list');
+        const items = Array.from(sessionList.querySelectorAll('div[draggable="true"]'));
+        const order = items.map(item => item.dataset.encodedId);
+
+        try {
+          const response = await fetch('/sessions/reorder', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json'
+            },
+            body: JSON.stringify({ order })
+          });
+
+          if (!response.ok) {
+            console.error('Failed to save session order');
+          }
+        } catch (error) {
+          console.error('Error saving session order:', error);
+        }
+      }
+
+      // Load a session
+      async function loadSession(encodedId, displayName) {
+        try {
+          const response = await fetch(`/sessions/${encodedId}`);
+          if (!response.ok) throw new Error('Failed to load session');
+
+          const data = await response.json();
+
+          // Set the text area
+          textArea.value = data.prompt;
+          charCount.textContent = textArea.value.length;
+
+          // Set the voice
+          const voiceCard = document.querySelector(`.voice-card[data-voice="${data.voice}"]`);
+          if (voiceCard) {
+            // Get the language of this voice
+            const voiceLanguage = voiceCard.dataset.language;
+
+            // Switch to that language
+            const languageOption = document.querySelector(`.language-option[data-language="${voiceLanguage}"]`);
+            if (languageOption) {
+              languageOption.click();
+            }
+
+            // Select the voice
+            voiceCard.click();
+          }
+
+          // Set active session (use display name for UI)
+          activeSessionId = displayName;
+          document.getElementById('active-session-name').textContent = displayName;
+          document.getElementById('active-session-indicator').classList.remove('hidden');
+
+        } catch (error) {
+          console.error('Error loading session:', error);
+          alert('Failed to load session');
+        }
+      }
+
+      // Delete a session
+      async function deleteSession(encodedId, displayName) {
+        if (!confirm(`Delete session "${displayName}"?`)) return;
+
+        try {
+          const response = await fetch(`/sessions/${encodedId}`, {
+            method: 'DELETE'
+          });
+          if (!response.ok) throw new Error('Failed to delete session');
+
+          // Reload sessions
+          loadSessions();
+
+          // Clear active session if it was deleted
+          if (activeSessionId === displayName) {
+            activeSessionId = null;
+            document.getElementById('active-session-indicator').classList.add('hidden');
+          }
+
+        } catch (error) {
+          console.error('Error deleting session:', error);
+          alert('Failed to delete session');
+        }
+      }
+
+      // Save session modal handlers
+      document.getElementById('save-session-btn').addEventListener('click', function() {
+        const text = textArea.value.trim();
+        if (!text) {
+          alert('Please enter some text before saving a session');
+          return;
+        }
+
+        // Pre-fill with active session name if updating
+        if (activeSessionId) {
+          document.getElementById('session-name-input').value = activeSessionId;
+        } else {
+          document.getElementById('session-name-input').value = '';
+        }
+
+        document.getElementById('save-session-modal').classList.remove('hidden');
+        document.getElementById('session-name-input').focus();
+      });
+
+      document.getElementById('cancel-save-session').addEventListener('click', function() {
+        document.getElementById('save-session-modal').classList.add('hidden');
+      });
+
+      document.getElementById('confirm-save-session').addEventListener('click', async function() {
+        const sessionName = document.getElementById('session-name-input').value.trim();
+        if (!sessionName) {
+          alert('Please enter a session name');
+          return;
+        }
+
+        const text = textArea.value;
+        const voiceElement = document.querySelector('input[name="voice"]:checked');
+
+        if (!voiceElement) {
+          alert('Please select a voice before saving the session');
+          return;
+        }
+
+        const voice = voiceElement.value;
+
+        try {
+          const response = await fetch('/sessions/save', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json'
+            },
+            body: JSON.stringify({
+              session_id: sessionName,
+              prompt: text,
+              voice: voice
+            })
+          });
+
+          if (!response.ok) {
+            // Try to get error details from response
+            let errorMessage = 'Failed to save session';
+            try {
+              const errorData = await response.json();
+              if (errorData.message) {
+                errorMessage = errorData.message;
+              }
+            } catch (e) {
+              // If we can't parse the error, use status text
+              errorMessage = `Failed to save session: ${response.status} ${response.statusText}`;
+            }
+            throw new Error(errorMessage);
+          }
+
+          const result = await response.json();
+
+          // Set as active session
+          activeSessionId = sessionName;
+          document.getElementById('active-session-name').textContent = sessionName;
+          document.getElementById('active-session-indicator').classList.remove('hidden');
+
+          // Close modal
+          document.getElementById('save-session-modal').classList.add('hidden');
+
+          // Reload sessions
+          loadSessions();
+
+        } catch (error) {
+          console.error('Error saving session:', error);
+          alert(error.message || 'Failed to save session. Please try again.');
+        }
+      });
+
+      // Allow Enter key to save in modal
+      document.getElementById('session-name-input').addEventListener('keypress', function(e) {
+        if (e.key === 'Enter') {
+          document.getElementById('confirm-save-session').click();
+        }
+      });
+
+      // Load sessions on page load
+      loadSessions();
+
+      // Function to setup audio editing controls (called after audio player is created)
+      function setupEditingControls() {
+        // Initialize gain slider
+        gainSlider = document.getElementById('gain');
+        gainValue = document.getElementById('gain-value');
+        initialGainValue = 1.0;
+
+        gainSlider.addEventListener('input', function() {
+          gainValue.textContent = gainSlider.value + 'x';
+          if (wavesurfer && wavesurfer.backend && wavesurfer.backend.gainNode) {
+            wavesurfer.backend.gainNode.gain.value = parseFloat(gainSlider.value);
+          }
+
+          // Enable "Download Edited" button if gain differs from initial value and audio exists
+          const downloadEditedBtn = document.getElementById('download-edited-btn');
+          if (downloadEditedBtn && currentAudioBuffer) {
+            const currentGain = parseFloat(gainSlider.value);
+            if (currentGain !== initialGainValue) {
+              downloadEditedBtn.disabled = false;
+            }
+          }
+        });
+
+        document.getElementById('enable-region-btn').addEventListener('click', function() {
+          console.log('Enable region button clicked, wavesurfer exists:', !!wavesurfer);
+          console.log('Wavesurfer has regions:', wavesurfer && !!wavesurfer.regions);
+
+          if (wavesurfer && wavesurfer.regions) {
+            console.log('Enabling drag selection...');
+            wavesurfer.enableDragSelection({
+              color: 'rgba(168, 85, 247, 0.3)'
+            });
+
+            this.classList.add('ring-2', 'ring-purple-400');
+            document.getElementById('edit-mode-indicator').textContent = 'Region selection enabled - drag on waveform';
+          } else {
+            console.error('Cannot enable region selection - wavesurfer not ready');
+          }
+        });
+
+        document.getElementById('delete-region-btn').addEventListener('click', async function() {
+          if (!selectedRegion || !currentAudioBuffer || isProcessingEdit) return;
+
+          isProcessingEdit = true;
+          const startTime = selectedRegion.start;
+          const endTime = selectedRegion.end;
+
+          // Store the buffer we're about to modify
+          const bufferToModify = currentAudioBuffer;
+
+          console.log(`Deleting region from ${startTime.toFixed(3)}s to ${endTime.toFixed(3)}s`);
+          console.log(`Current buffer duration BEFORE edit: ${bufferToModify.duration.toFixed(3)}s`);
+
+          // Save current state to history BEFORE modification
+          editHistory.push(bufferToModify);
+          document.getElementById('undo-edit-btn').disabled = false;
+
+          // Delete region
+          const newBuffer = deleteRegionFromBuffer(bufferToModify, startTime, endTime);
+          console.log(`New buffer duration after deletion: ${newBuffer.duration.toFixed(3)}s`);
+
+          // Wait for the update to complete before allowing next edit
+          await updateWaveformFromBuffer(newBuffer);
+          console.log(`Current buffer AFTER update: ${currentAudioBuffer.duration.toFixed(3)}s`);
+
+          isProcessingEdit = false;
+        });
+
+        document.getElementById('insert-silence-btn').addEventListener('click', async function() {
+          if (!selectedRegion || !currentAudioBuffer || isProcessingEdit) return;
+
+          // Prompt for silence duration
+          const duration = prompt('Enter silence duration in seconds:', '1.0');
+          if (!duration || isNaN(parseFloat(duration))) return;
+
+          isProcessingEdit = true;
+          const silenceDuration = parseFloat(duration);
+          const insertPosition = selectedRegion.start;
+
+          // Store the buffer we're about to modify
+          const bufferToModify = currentAudioBuffer;
+
+          console.log(`Inserting ${silenceDuration}s of silence at ${insertPosition.toFixed(3)}s`);
+          console.log(`Current buffer duration BEFORE edit: ${bufferToModify.duration.toFixed(3)}s`);
+
+          // Save current state to history BEFORE modification
+          editHistory.push(bufferToModify);
+          document.getElementById('undo-edit-btn').disabled = false;
+
+          // Insert silence
+          const newBuffer = insertSilenceInBuffer(bufferToModify, insertPosition, silenceDuration);
+          console.log(`New buffer duration after insertion: ${newBuffer.duration.toFixed(3)}s`);
+
+          // Wait for the update to complete before allowing next edit
+          await updateWaveformFromBuffer(newBuffer);
+          console.log(`Current buffer AFTER update: ${currentAudioBuffer.duration.toFixed(3)}s`);
+
+          isProcessingEdit = false;
+        });
+
+        document.getElementById('clear-regions-btn').addEventListener('click', function() {
+          if (wavesurfer && wavesurfer.regions) {
+            wavesurfer.regions.clear();
+            selectedRegion = null;
+            document.getElementById('delete-region-btn').disabled = true;
+            document.getElementById('insert-silence-btn').disabled = true;
+          }
+        });
+
+        document.getElementById('undo-edit-btn').addEventListener('click', async function() {
+          if (editHistory.length > 1) {
+            // Remove current state
+            editHistory.pop();
+            // Get previous state
+            const previousBuffer = editHistory[editHistory.length - 1];
+            await updateWaveformFromBuffer(previousBuffer);
+
+            // Disable undo if no more history
+            if (editHistory.length <= 1) {
+              this.disabled = true;
+              document.getElementById('download-edited-btn').disabled = true;
+            }
+          }
+        });
+
+        document.getElementById('download-edited-btn').addEventListener('click', function() {
+          if (!currentAudioBuffer) return;
+
+          const blob = audioBufferToWav(currentAudioBuffer, true); // Apply gain
+          const url = URL.createObjectURL(blob);
+
+          // Create temporary download link
+          const a = document.createElement('a');
+          a.style.display = 'none';
+          a.href = url;
+          const gainSliderElement = document.getElementById('gain');
+          const currentGainValue = gainSliderElement ? parseFloat(gainSliderElement.value) : 1.0;
+          const gainSuffix = currentGainValue !== 1.0 ? `-gain${currentGainValue}x` : '';
+          a.download = `edited-audio${gainSuffix}.wav`;
+          document.body.appendChild(a);
+          a.click();
+
+          // Cleanup
+          setTimeout(() => {
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+          }, 100);
+        });
+      }
     });
   </script>
 </body>

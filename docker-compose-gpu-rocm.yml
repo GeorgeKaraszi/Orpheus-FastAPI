@@ -7,6 +7,8 @@ services:
       dockerfile: Dockerfile.gpu-rocm
     ports:
       - "5005:5005"
+    volumes:
+      - ./sessions:/app/sessions
     env_file:
       - .env
     environment:
