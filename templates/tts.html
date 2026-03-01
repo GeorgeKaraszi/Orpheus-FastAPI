@@ -387,8 +387,22 @@
           </form>
         </div>
 
-        <!-- Audio player container - will be populated by JavaScript -->
-        <div id="audio-player-container"></div>
+        <!-- Queue display -->
+        <div id="queue-container" class="mt-8">
+          <div class="bg-dark-800 shadow-lg rounded-lg overflow-hidden border border-dark-700">
+            <div class="p-6">
+              <div class="flex items-center justify-between mb-4">
+                <h2 class="text-lg font-medium text-white">Generation Queue</h2>
+                <button id="clear-completed-btn" class="text-sm px-3 py-1 bg-dark-700 hover:bg-dark-600 text-white rounded-md border border-dark-600">
+                  Clear Completed
+                </button>
+              </div>
+              <div id="queue-list" class="space-y-4">
+                <p class="text-sm text-purple-300">No generations queued</p>
+              </div>
+            </div>
+          </div>
+        </div>
 
         <!-- Recent generations (could be expanded) -->
         <div class="mt-8">
@@ -418,11 +432,14 @@
     </footer>
   </div>
 
-  <!-- Loading spinner template (hidden by default) -->
-  <div id="loading-overlay" class="hidden fixed inset-0 bg-dark-900 bg-opacity-75 flex items-center justify-center z-50">
-    <div class="bg-dark-800 p-6 rounded-lg shadow-lg flex flex-col items-center">
-      <div class="animate-spin rounded-full h-12 w-12 border-b-2 border-primary-500 mb-4"></div>
-      <p class="text-white text-lg">Generating audio...</p>
+  <!-- Queue status indicator (replaces loading overlay) -->
+  <div id="queue-status" class="hidden fixed top-20 right-4 bg-dark-800 p-4 rounded-lg shadow-lg border border-purple-500 z-50 max-w-sm">
+    <div class="flex items-center space-x-3">
+      <div class="animate-spin rounded-full h-8 w-8 border-b-2 border-primary-500"></div>
+      <div class="flex-1">
+        <p class="text-white font-medium">Processing Queue</p>
+        <p class="text-sm text-purple-300"><span id="queue-current">0</span> of <span id="queue-total">0</span> completed</p>
+      </div>
     </div>
   </div>
 
@@ -446,12 +463,122 @@
     </div>
   </div>
 
-  <!-- Audio player template (used for dynamic insertion) -->
+  <!-- Queue item template -->
+  <template id="queue-item-template">
+    <div class="queue-item bg-dark-900 rounded-lg border border-dark-700 overflow-hidden">
+      <div class="p-4">
+        <div class="flex items-start justify-between mb-3">
+          <div class="flex-1 min-w-0">
+            <h3 class="text-white font-medium truncate queue-item-text"></h3>
+            <div class="flex items-center space-x-2 mt-1">
+              <span class="text-xs text-purple-300 queue-item-voice"></span>
+              <span class="queue-item-status text-xs px-2 py-0.5 rounded-full"></span>
+            </div>
+          </div>
+          <button class="queue-item-remove text-red-400 hover:text-red-300 ml-2 hidden">
+            <svg class="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path>
+            </svg>
+          </button>
+        </div>
+
+        <!-- Loading spinner for pending items -->
+        <div class="queue-item-loading hidden flex items-center space-x-2">
+          <div class="animate-spin rounded-full h-4 w-4 border-b-2 border-primary-500"></div>
+          <span class="text-sm text-purple-300">Generating...</span>
+        </div>
+
+        <!-- Audio player for completed items -->
+        <div class="queue-item-player hidden">
+          <div class="mb-4">
+            <div class="queue-item-waveform w-full h-20"></div>
+          </div>
+
+          <div class="mb-3">
+            <div class="flex items-center justify-between mb-2">
+              <h4 class="text-sm font-medium text-white">Editing Tools</h4>
+              <div class="text-xs text-purple-300 queue-item-edit-indicator">
+                Click and drag on waveform to select region
+              </div>
+            </div>
+            <div class="flex flex-wrap items-center gap-2 mb-3">
+              <button class="queue-item-enable-region inline-flex items-center px-2 py-1 border border-purple-700 rounded-md text-xs font-medium text-white bg-purple-600 hover:bg-purple-700">
+                <svg class="h-3 w-3 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 15l-2 5L9 9l11 4-5 2zm0 0l5 5M7.188 2.239l.777 2.897M5.136 7.965l-2.898-.777M13.95 4.05l-2.122 2.122m-5.657 5.656l-2.12 2.122"></path>
+                </svg>
+                Select
+              </button>
+              <button class="queue-item-delete-region inline-flex items-center px-2 py-1 border border-red-700 rounded-md text-xs font-medium text-white bg-red-600 hover:bg-red-700 disabled:opacity-50" disabled>
+                <svg class="h-3 w-3 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path>
+                </svg>
+                Delete
+              </button>
+              <button class="queue-item-insert-silence inline-flex items-center px-2 py-1 border border-yellow-700 rounded-md text-xs font-medium text-white bg-yellow-600 hover:bg-yellow-700 disabled:opacity-50" disabled>
+                <svg class="h-3 w-3 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6v6m0 0v6m0-6h6m-6 0H6"></path>
+                </svg>
+                Silence
+              </button>
+              <button class="queue-item-clear-regions inline-flex items-center px-2 py-1 border border-dark-600 rounded-md text-xs font-medium text-white bg-dark-700 hover:bg-dark-600">
+                <svg class="h-3 w-3 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path>
+                </svg>
+                Clear
+              </button>
+              <button class="queue-item-undo inline-flex items-center px-2 py-1 border border-dark-600 rounded-md text-xs font-medium text-white bg-dark-700 hover:bg-dark-600 disabled:opacity-50" disabled>
+                <svg class="h-3 w-3 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 10h10a8 8 0 018 8v2M3 10l6 6m-6-6l6-6"></path>
+                </svg>
+                Undo
+              </button>
+            </div>
+
+            <div class="bg-dark-800 rounded-md p-3">
+              <label class="block text-xs font-medium text-white mb-2">Volume Boost</label>
+              <input type="range" class="queue-item-gain w-full h-2 bg-dark-600 rounded-lg appearance-none cursor-pointer" min="0.5" max="5.0" step="0.1" value="1.0">
+              <div class="flex justify-between text-xs text-purple-300 mt-1">
+                <span>Quieter (0.5x)</span>
+                <span class="queue-item-gain-value font-medium">1.0x</span>
+                <span>Louder (5.0x)</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-2">
+            <button class="queue-item-play inline-flex items-center px-3 py-1.5 border border-primary-700 rounded-md text-xs font-medium text-white bg-primary-600 hover:bg-primary-700">
+              <svg class="h-4 w-4 mr-1" fill="currentColor" viewBox="0 0 20 20">
+                <path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zM9.555 7.168A1 1 0 008 8v4a1 1 0 001.555.832l3-2a1 1 0 000-1.664l-3-2z" clip-rule="evenodd" />
+              </svg>
+              Play
+            </button>
+            <a class="queue-item-download inline-flex items-center px-3 py-1.5 border border-dark-600 rounded-md text-xs font-medium text-white bg-dark-700 hover:bg-dark-600" download>
+              <svg class="h-4 w-4 mr-1" fill="currentColor" viewBox="0 0 20 20">
+                <path fill-rule="evenodd" d="M3 17a1 1 0 011-1h12a1 1 0 110 2H4a1 1 0 01-1-1zm3.293-7.707a1 1 0 011.414 0L9 10.586V3a1 1 0 112 0v7.586l1.293-1.293a1 1 0 111.414 1.414l-3 3a1 1 0 01-1.414 0l-3-3a1 1 0 010-1.414z" clip-rule="evenodd" />
+              </svg>
+              Original
+            </a>
+            <button class="queue-item-download-edited inline-flex items-center px-3 py-1.5 border border-green-700 rounded-md text-xs font-medium text-white bg-green-600 hover:bg-green-700 disabled:opacity-50" disabled>
+              <svg class="h-4 w-4 mr-1" fill="currentColor" viewBox="0 0 20 20">
+                <path fill-rule="evenodd" d="M3 17a1 1 0 011-1h12a1 1 0 110 2H4a1 1 0 01-1-1zm3.293-7.707a1 1 0 011.414 0L9 10.586V3a1 1 0 112 0v7.586l1.293-1.293a1 1 0 111.414 1.414l-3 3a1 1 0 01-1.414 0l-3-3a1 1 0 010-1.414z" clip-rule="evenodd" />
+              </svg>
+              Edited
+            </button>
+            <span class="text-xs text-purple-300 ml-auto">
+              <span class="queue-item-duration">--:--</span> • <span class="queue-item-gen-time"></span>s
+            </span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </template>
+
+  <!-- Old audio player template (kept for backward compatibility) -->
   <template id="audio-player-template">
     <div class="mt-8 bg-dark-800 shadow-lg rounded-lg overflow-hidden border border-dark-700">
       <div class="p-6">
         <h2 class="text-lg font-medium text-white mb-4">Generated Audio</h2>
-        
+
         <div class="mb-6">
           <div id="waveform" class="w-full h-24"></div>
         </div>
@@ -548,6 +675,12 @@
       let editHistory = [];
       let selectedRegion = null;
       let isProcessingEdit = false;
+
+      // Queue management
+      let generationQueue = [];
+      let isProcessingQueue = false;
+      let completedCount = 0;
+      let queueIdCounter = 0;
       // Character counter
       const textArea = document.getElementById('text');
       const charCount = document.getElementById('char-count');
@@ -1004,53 +1137,435 @@
         setupEditingControls();
       }
       
+      // Queue processing functions
+      function updateQueueUI() {
+        const queueList = document.getElementById('queue-list');
+
+        if (generationQueue.length === 0) {
+          queueList.innerHTML = '<p class="text-sm text-purple-300">No generations queued</p>';
+          return;
+        }
+
+        // Don't rebuild entire UI, just update what's needed
+      }
+
+      function updateQueueStatus() {
+        const queueStatus = document.getElementById('queue-status');
+        const queueCurrent = document.getElementById('queue-current');
+        const queueTotal = document.getElementById('queue-total');
+
+        if (isProcessingQueue) {
+          queueStatus.classList.remove('hidden');
+          queueCurrent.textContent = completedCount;
+          queueTotal.textContent = generationQueue.length + completedCount;
+        } else {
+          queueStatus.classList.add('hidden');
+        }
+      }
+
+      function createQueueItem(queueData) {
+        const template = document.getElementById('queue-item-template');
+        const queueItem = template.content.cloneNode(true);
+        const container = queueItem.querySelector('.queue-item');
+
+        container.dataset.queueId = queueData.id;
+
+        // Set text and voice
+        queueItem.querySelector('.queue-item-text').textContent = queueData.text.substring(0, 80) + (queueData.text.length > 80 ? '...' : '');
+        queueItem.querySelector('.queue-item-voice').textContent = `Voice: ${queueData.voice.charAt(0).toUpperCase() + queueData.voice.slice(1)}`;
+
+        // Set status
+        const statusEl = queueItem.querySelector('.queue-item-status');
+        statusEl.textContent = 'Pending';
+        statusEl.classList.add('bg-yellow-600', 'text-white');
+
+        return queueItem;
+      }
+
+      function initQueueItemWaveform(queueItemEl, data) {
+        const waveformContainer = queueItemEl.querySelector('.queue-item-waveform');
+        const uniqueId = 'waveform-' + Date.now() + '-' + Math.random().toString(36).substr(2, 9);
+        waveformContainer.id = uniqueId;
+
+        // Create wavesurfer instance for this queue item
+        const ws = WaveSurfer.create({
+          container: '#' + uniqueId,
+          waveColor: '#38bdf8',
+          progressColor: '#0284c7',
+          cursorColor: '#0ea5e9',
+          barWidth: 2,
+          barRadius: 2,
+          cursorWidth: 1,
+          height: 60,
+          barGap: 2,
+          responsive: true,
+          plugins: [
+            WaveSurfer.regions.create({
+              regionsMinLength: 0.1,
+              dragSelection: false,
+              color: 'rgba(168, 85, 247, 0.3)'
+            })
+          ]
+        });
+
+        // Store data for this item
+        const itemData = {
+          wavesurfer: ws,
+          audioBuffer: null,
+          editHistory: [],
+          selectedRegion: null,
+          initialGain: 1.0,
+          outputFile: data.output_file,
+          voice: data.voice,
+          generationTime: data.generation_time
+        };
+
+        // Add gain node to audio chain - use 'on' not 'once' so it works for blob loads too
+        ws.on('ready', function() {
+          if (ws.backend && ws.backend.ac) {
+            const audioContext = ws.backend.ac;
+            const gainNode = audioContext.createGain();
+            const gainSlider = queueItemEl.querySelector('.queue-item-gain');
+            const currentGain = gainSlider ? parseFloat(gainSlider.value) : 1.0;
+            gainNode.gain.value = currentGain;
+
+            // Insert gain node into audio chain
+            if (ws.backend.gainNode) {
+              // Already exists, just update value
+              ws.backend.gainNode.gain.value = currentGain;
+            } else {
+              // Create and insert into audio chain
+              ws.backend.gainNode = gainNode;
+              ws.backend.setFilter(gainNode);
+            }
+          }
+        });
+
+        ws.load('/' + data.output_file);
+
+        // Use 'once' for one-time initialization
+        ws.once('ready', function() {
+          const duration = ws.getDuration();
+          const minutes = Math.floor(duration / 60);
+          const seconds = Math.floor(duration % 60);
+          queueItemEl.querySelector('.queue-item-duration').textContent =
+            `${minutes}:${seconds < 10 ? '0' + seconds : seconds}`;
+          queueItemEl.querySelector('.queue-item-gen-time').textContent = data.generation_time;
+
+          // Load audio buffer
+          loadAudioBuffer('/' + data.output_file).then(buffer => {
+            itemData.audioBuffer = buffer;
+            // Don't initialize editHistory here - it starts empty
+            // editHistory will be populated as edits are made
+          });
+        });
+
+        // Setup controls for this queue item
+        setupQueueItemControls(queueItemEl, itemData);
+
+        // Set download link
+        queueItemEl.querySelector('.queue-item-download').href = '/' + data.output_file;
+      }
+
+      function setupQueueItemControls(queueItemEl, itemData) {
+        const ws = itemData.wavesurfer;
+
+        // Play/Pause
+        const playBtn = queueItemEl.querySelector('.queue-item-play');
+        playBtn.addEventListener('click', function() {
+          ws.playPause();
+          if (ws.isPlaying()) {
+            playBtn.innerHTML = `
+              <svg class="h-4 w-4 mr-1" fill="currentColor" viewBox="0 0 20 20">
+                <path fill-rule="evenodd" d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zM7 8a1 1 0 00-1 1v2a1 1 0 001 1h6a1 1 0 001-1V9a1 1 0 00-1-1H7z" clip-rule="evenodd" />
+              </svg>
+              Pause
+            `;
+          } else {
+            playBtn.innerHTML = `
+              <svg class="h-4 w-4 mr-1" fill="currentColor" viewBox="0 0 20 20">
+                <path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zM9.555 7.168A1 1 0 008 8v4a1 1 0 001.555.832l3-2a1 1 0 000-1.664l-3-2z" clip-rule="evenodd" />
+              </svg>
+              Play
+            `;
+          }
+        });
+
+        ws.on('finish', function() {
+          playBtn.innerHTML = `
+            <svg class="h-4 w-4 mr-1" fill="currentColor" viewBox="0 0 20 20">
+              <path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zM9.555 7.168A1 1 0 008 8v4a1 1 0 001.555.832l3-2a1 1 0 000-1.664l-3-2z" clip-rule="evenodd" />
+            </svg>
+            Play
+          `;
+        });
+
+        // Gain control
+        const gainSlider = queueItemEl.querySelector('.queue-item-gain');
+        const gainValue = queueItemEl.querySelector('.queue-item-gain-value');
+        gainSlider.addEventListener('input', function() {
+          gainValue.textContent = gainSlider.value + 'x';
+          if (ws.backend && ws.backend.gainNode) {
+            ws.backend.gainNode.gain.value = parseFloat(gainSlider.value);
+          }
+          if (parseFloat(gainSlider.value) !== itemData.initialGain && itemData.audioBuffer) {
+            queueItemEl.querySelector('.queue-item-download-edited').disabled = false;
+          }
+        });
+
+        // Region controls
+        const enableRegionBtn = queueItemEl.querySelector('.queue-item-enable-region');
+        enableRegionBtn.addEventListener('click', function() {
+          ws.enableDragSelection({
+            color: 'rgba(168, 85, 247, 0.3)'
+          });
+          this.classList.add('ring-2', 'ring-purple-400');
+        });
+
+        // Region event handlers
+        ws.on('region-created', function(region) {
+          Object.keys(ws.regions.list).forEach(id => {
+            if (id !== region.id) {
+              ws.regions.list[id].remove();
+            }
+          });
+          itemData.selectedRegion = region;
+          queueItemEl.querySelector('.queue-item-delete-region').disabled = false;
+          queueItemEl.querySelector('.queue-item-insert-silence').disabled = false;
+        });
+
+        ws.on('region-update-end', function(region) {
+          itemData.selectedRegion = region;
+        });
+
+        ws.on('region-removed', function(region) {
+          if (itemData.selectedRegion && itemData.selectedRegion.id === region.id) {
+            itemData.selectedRegion = null;
+            queueItemEl.querySelector('.queue-item-delete-region').disabled = true;
+            queueItemEl.querySelector('.queue-item-insert-silence').disabled = true;
+          }
+        });
+
+        // Delete region
+        queueItemEl.querySelector('.queue-item-delete-region').addEventListener('click', async function() {
+          if (!itemData.selectedRegion || !itemData.audioBuffer) return;
+
+          itemData.editHistory.push(itemData.audioBuffer);
+          const newBuffer = deleteRegionFromBuffer(itemData.audioBuffer, itemData.selectedRegion.start, itemData.selectedRegion.end);
+          await updateQueueItemWaveform(queueItemEl, itemData, newBuffer);
+          queueItemEl.querySelector('.queue-item-undo').disabled = false;
+        });
+
+        // Insert silence
+        queueItemEl.querySelector('.queue-item-insert-silence').addEventListener('click', async function() {
+          if (!itemData.selectedRegion || !itemData.audioBuffer) return;
+
+          const duration = prompt('Enter silence duration in seconds:', '1.0');
+          if (!duration || isNaN(parseFloat(duration))) return;
+
+          itemData.editHistory.push(itemData.audioBuffer);
+          const newBuffer = insertSilenceInBuffer(itemData.audioBuffer, itemData.selectedRegion.start, parseFloat(duration));
+          await updateQueueItemWaveform(queueItemEl, itemData, newBuffer);
+          queueItemEl.querySelector('.queue-item-undo').disabled = false;
+        });
+
+        // Clear regions
+        queueItemEl.querySelector('.queue-item-clear-regions').addEventListener('click', function() {
+          if (ws && ws.regions) {
+            ws.regions.clear();
+            itemData.selectedRegion = null;
+            queueItemEl.querySelector('.queue-item-delete-region').disabled = true;
+            queueItemEl.querySelector('.queue-item-insert-silence').disabled = true;
+          }
+        });
+
+        // Undo
+        queueItemEl.querySelector('.queue-item-undo').addEventListener('click', async function() {
+          if (itemData.editHistory.length > 0) {
+            const previousBuffer = itemData.editHistory.pop();
+            await updateQueueItemWaveform(queueItemEl, itemData, previousBuffer);
+            if (itemData.editHistory.length === 0) {
+              this.disabled = true;
+              queueItemEl.querySelector('.queue-item-download-edited').disabled = true;
+            }
+          }
+        });
+
+        // Download edited
+        queueItemEl.querySelector('.queue-item-download-edited').addEventListener('click', function() {
+          if (!itemData.audioBuffer) return;
+          const blob = audioBufferToWav(itemData.audioBuffer, true);
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.style.display = 'none';
+          a.href = url;
+          const currentGainValue = parseFloat(gainSlider.value);
+          const gainSuffix = currentGainValue !== 1.0 ? `-gain${currentGainValue}x` : '';
+          a.download = `edited-audio${gainSuffix}.wav`;
+          document.body.appendChild(a);
+          a.click();
+          setTimeout(() => {
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+          }, 100);
+        });
+
+        // Remove item
+        queueItemEl.querySelector('.queue-item-remove').addEventListener('click', function() {
+          if (ws) ws.destroy();
+          queueItemEl.remove();
+
+          // Check if queue is empty
+          const queueList = document.getElementById('queue-list');
+          if (queueList.querySelectorAll('.queue-item').length === 0) {
+            queueList.innerHTML = '<p class="text-sm text-purple-300">No generations queued</p>';
+          }
+        });
+      }
+
+      async function updateQueueItemWaveform(queueItemEl, itemData, audioBuffer) {
+        const blob = audioBufferToWav(audioBuffer);
+
+        if (itemData.wavesurfer && itemData.wavesurfer.regions) {
+          itemData.wavesurfer.regions.clear();
+        }
+        itemData.selectedRegion = null;
+
+        return new Promise((resolve) => {
+          itemData.wavesurfer.once('ready', function() {
+            itemData.audioBuffer = audioBuffer;
+            queueItemEl.querySelector('.queue-item-download-edited').disabled = false;
+
+            // Gain node is automatically re-added by the ws.on('ready') handler
+
+            if (queueItemEl.querySelector('.queue-item-enable-region').classList.contains('ring-2')) {
+              itemData.wavesurfer.enableDragSelection({
+                color: 'rgba(168, 85, 247, 0.3)'
+              });
+            }
+            resolve();
+          });
+
+          itemData.wavesurfer.loadBlob(blob);
+        });
+      }
+
+      async function processQueue() {
+        if (isProcessingQueue || generationQueue.length === 0) return;
+
+        isProcessingQueue = true;
+        updateQueueStatus();
+
+        while (generationQueue.length > 0) {
+          const queueData = generationQueue[0];
+          const queueItemEl = document.querySelector(`[data-queue-id="${queueData.id}"]`);
+
+          if (queueItemEl) {
+            // Update status to processing
+            const statusEl = queueItemEl.querySelector('.queue-item-status');
+            statusEl.textContent = 'Generating';
+            statusEl.classList.remove('bg-yellow-600');
+            statusEl.classList.add('bg-blue-600');
+
+            // Show loading spinner
+            queueItemEl.querySelector('.queue-item-loading').classList.remove('hidden');
+          }
+
+          try {
+            const response = await fetch('/speak', {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/json'
+              },
+              body: JSON.stringify({
+                text: queueData.text,
+                voice: queueData.voice
+              })
+            });
+
+            if (!response.ok) {
+              throw new Error('Failed to generate speech');
+            }
+
+            const data = await response.json();
+
+            // Update queue item with result
+            if (queueItemEl) {
+              // Hide loading, show player
+              queueItemEl.querySelector('.queue-item-loading').classList.add('hidden');
+              queueItemEl.querySelector('.queue-item-player').classList.remove('hidden');
+
+              // Update status
+              const statusEl = queueItemEl.querySelector('.queue-item-status');
+              statusEl.textContent = 'Completed';
+              statusEl.classList.remove('bg-blue-600');
+              statusEl.classList.add('bg-green-600');
+
+              // Show remove button
+              queueItemEl.querySelector('.queue-item-remove').classList.remove('hidden');
+
+              // Initialize waveform for this item
+              initQueueItemWaveform(queueItemEl, data);
+            }
+
+            completedCount++;
+            updateQueueStatus();
+
+          } catch (error) {
+            console.error('Error generating speech:', error);
+
+            if (queueItemEl) {
+              const statusEl = queueItemEl.querySelector('.queue-item-status');
+              statusEl.textContent = 'Failed';
+              statusEl.classList.remove('bg-blue-600');
+              statusEl.classList.add('bg-red-600');
+
+              queueItemEl.querySelector('.queue-item-loading').classList.add('hidden');
+              queueItemEl.querySelector('.queue-item-remove').classList.remove('hidden');
+            }
+          }
+
+          // Remove from queue
+          generationQueue.shift();
+        }
+
+        isProcessingQueue = false;
+        updateQueueStatus();
+      }
+
       // Form submission handler
       const form = document.getElementById('tts-form');
       form.addEventListener('submit', async function(event) {
         // Prevent default form submission
         event.preventDefault();
-        
+
         // Get form data
         const text = document.getElementById('text').value;
         const voice = document.querySelector('input[name="voice"]:checked').value;
-        
+
         if (!text.trim()) {
           alert('Please enter some text to generate speech');
           return;
         }
-        
-        // Show loading overlay
-        document.getElementById('loading-overlay').classList.remove('hidden');
-        
-        try {
-          // Make API request to /speak endpoint
-          const response = await fetch('/speak', {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json'
-            },
-            body: JSON.stringify({
-              text: text,
-              voice: voice
-            })
-          });
-          
-          if (!response.ok) {
-            throw new Error('Failed to generate speech');
-          }
-          
-          const data = await response.json();
-          
-          // Create audio player with response
-          createAudioPlayer(data);
-          
-        } catch (error) {
-          console.error('Error generating speech:', error);
-          alert('An error occurred while generating speech. Please try again.');
-        } finally {
-          // Hide loading overlay
-          document.getElementById('loading-overlay').classList.add('hidden');
+
+        // Add to queue
+        const queueData = {
+          id: queueIdCounter++,
+          text: text,
+          voice: voice
+        };
+
+        generationQueue.push(queueData);
+
+        // Add queue item to UI
+        const queueList = document.getElementById('queue-list');
+        if (queueList.querySelector('p')) {
+          queueList.innerHTML = '';
         }
+        queueList.appendChild(createQueueItem(queueData));
+
+        // Start processing queue
+        processQueue();
       });
       
       // Initialize audio player if output file exists from server-side rendering
@@ -1562,6 +2077,25 @@
 
       // Load sessions on page load
       loadSessions();
+
+      // Clear completed button
+      document.getElementById('clear-completed-btn').addEventListener('click', function() {
+        const queueList = document.getElementById('queue-list');
+        const completedItems = queueList.querySelectorAll('.queue-item');
+
+        completedItems.forEach(item => {
+          const statusEl = item.querySelector('.queue-item-status');
+          if (statusEl && statusEl.textContent === 'Completed') {
+            item.remove();
+          }
+        });
+
+        // Check if queue is empty
+        if (queueList.querySelectorAll('.queue-item').length === 0) {
+          queueList.innerHTML = '<p class="text-sm text-purple-300">No generations queued</p>';
+          completedCount = 0;
+        }
+      });
 
       // Function to setup audio editing controls (called after audio player is created)
       function setupEditingControls() {
