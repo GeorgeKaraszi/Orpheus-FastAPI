@@ -711,7 +711,6 @@
       // Queue management
       let generationQueue = [];
       let isProcessingQueue = false;
-      let completedCount = 0;
       let queueIdCounter = 0;
       // Character counter
       const textArea = document.getElementById('text');
@@ -1218,8 +1217,25 @@
 
         if (isProcessingQueue) {
           queueStatus.classList.remove('hidden');
-          queueCurrent.textContent = completedCount;
-          queueTotal.textContent = generationQueue.length + completedCount;
+
+          // Count all queue items by their status
+          const allItems = document.querySelectorAll('.queue-item');
+          let totalItems = 0;
+          let completedItems = 0;
+
+          allItems.forEach(item => {
+            const statusEl = item.querySelector('.queue-item-status');
+            if (statusEl) {
+              totalItems++;
+              const status = statusEl.textContent.trim();
+              if (status === 'Completed' || status === 'Failed') {
+                completedItems++;
+              }
+            }
+          });
+
+          queueCurrent.textContent = completedItems;
+          queueTotal.textContent = totalItems;
         } else {
           queueStatus.classList.add('hidden');
         }
@@ -1571,7 +1587,6 @@
               initQueueItemWaveform(queueItemEl, data);
             }
 
-            completedCount++;
             updateQueueStatus();
 
           } catch (error) {
@@ -1586,6 +1601,8 @@
               queueItemEl.querySelector('.queue-item-loading').classList.add('hidden');
               queueItemEl.querySelector('.queue-item-remove').classList.remove('hidden');
             }
+
+            updateQueueStatus();
           }
 
           // Remove from queue
@@ -2156,8 +2173,10 @@
         // Check if queue is empty
         if (queueList.querySelectorAll('.queue-item').length === 0) {
           queueList.innerHTML = '<p class="text-sm text-purple-300">No generations queued</p>';
-          completedCount = 0;
         }
+
+        // Update queue status in case it's still processing
+        updateQueueStatus();
       });
 
       // Function to setup audio editing controls (called after audio player is created)
