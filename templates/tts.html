@@ -795,7 +795,7 @@
         return await audioContext.decodeAudioData(arrayBuffer);
       }
 
-      function audioBufferToWav(audioBuffer, applyGain = false) {
+      function audioBufferToWav(audioBuffer, applyGain = false, gainSliderElement = null) {
         const numOfChan = audioBuffer.numberOfChannels;
         const length = audioBuffer.length * numOfChan * 2 + 44;
         const buffer = new ArrayBuffer(length);
@@ -805,7 +805,9 @@
         let pos = 0;
 
         // Get current gain value if applying
-        const gainSliderElement = document.getElementById('gain');
+        if (!gainSliderElement) {
+          gainSliderElement = document.getElementById('gain');
+        }
         const gainMultiplier = applyGain && gainSliderElement ? parseFloat(gainSliderElement.value) : 1.0;
 
         // Write WAV header
@@ -1394,7 +1396,8 @@
         // Download edited
         queueItemEl.querySelector('.queue-item-download-edited').addEventListener('click', function() {
           if (!itemData.audioBuffer) return;
-          const blob = audioBufferToWav(itemData.audioBuffer, true);
+          const gainSlider = queueItemEl.querySelector('.queue-item-gain');
+          const blob = audioBufferToWav(itemData.audioBuffer, true, gainSlider);
           const url = URL.createObjectURL(blob);
           const a = document.createElement('a');
           a.style.display = 'none';
