@@ -9,6 +9,7 @@ services:
     volumes:
       - ./sessions:/app/sessions
       - ./templates:/app/templates
+      - ./static:/app/static
     env_file:
       - .env
     environment:

@@ -1,0 +1,2316 @@
+<!DOCTYPE html>
+<html lang="en" class="h-full bg-[#0f1729]">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Orpheus FASTAPI | Advanced Text-to-Speech</title>
+  <link rel="icon" href="/static/favicon.ico" type="image/x-icon">
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          colors: {
+            primary: {
+              50:  '#f0f9ff',
+              100: '#e0f2fe',
+              200: '#bae6fd',
+              300: '#7dd3fc',
+              400: '#38bdf8',
+              500: '#0ea5e9',
+              600: '#0284c7',
+              700: '#0369a1',
+              800: '#075985',
+              900: '#0c4a6e',
+            },
+            purple: {
+              50: '#faf5ff',
+              100: '#f3e8ff',
+              200: '#e9d5ff',
+              300: '#d8b4fe',
+              400: '#c084fc',
+              500: '#a855f7',
+              600: '#9333ea',
+              700: '#7e22ce',
+              800: '#6b21a8',
+              900: '#581c87',
+            },
+            dark: {
+              50: '#f9fafb',
+              100: '#f3f4f6',
+              200: '#e5e7eb',
+              300: '#d1d5db',
+              400: '#9ca3af',
+              500: '#6b7280',
+              600: '#4b5563',
+              700: '#374151',
+              800: '#1f2937',
+              900: '#111827',
+              950: '#030712',
+              1000: '#0f1729'
+            }
+          }
+        }
+      }
+    }
+  </script>
+  <link rel="stylesheet" href="/static/styles.css" type="text/tailwindcss">
+  <script src="https://cdn.jsdelivr.net/npm/wavesurfer.js@6/dist/wavesurfer.min.js"></script>
+  <script src="https://unpkg.com/wavesurfer.js@6/dist/plugin/wavesurfer.regions.min.js"></script>
+</head>
+<body class="h-full" {% if output_file %}data-initial-audio='{"voice": "{{ voice if voice else DEFAULT_VOICE }}", "output_file": "{{ output_file }}", "generation_time": "{{ generation_time }}"}'{% endif %}>
+  <div class="min-h-full">
+    <!-- Navigation -->
+    <nav class="bg-gradient-to-r from-dark-900 to-purple-900 border-b border-purple-800 shadow-lg">
+      <div class="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+        <div class="flex h-16 items-center justify-between">
+          <div class="flex items-center">
+            <div class="flex-shrink-0">
+              <span class="text-white text-xl font-bold">Orpheus FASTAPI</span>
+            </div>
+          </div>
+          <div class="flex items-center space-x-4">
+            <a href="/docs" class="text-primary-300 hover:text-white px-3 py-2 rounded-md text-sm font-medium">API Docs</a>
+            <a href="https://github.com/lex-au" target="_blank" class="text-primary-300 hover:text-white px-3 py-2 rounded-md text-sm font-medium">GitHub</a>
+          </div>
+        </div>
+      </div>
+    </nav>
+
+    <!-- Main content -->
+    <main>
+      <div class="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
+        
+        <!-- Notification area -->
+        {% if error %}
+        <div class="mb-6 bg-red-50 border-l-4 border-red-400 p-4 rounded-md shadow-sm">
+          <div class="flex">
+            <div class="flex-shrink-0">
+              <svg class="h-5 w-5 text-red-400" viewBox="0 0 20 20" fill="currentColor">
+                <path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zM8.707 7.293a1 1 0 00-1.414 1.414L8.586 10l-1.293 1.293a1 1 0 101.414 1.414L10 11.414l1.293 1.293a1 1 0 001.414-1.414L11.414 10l1.293-1.293a1 1 0 00-1.414-1.414L10 8.586 8.707 7.293z" clip-rule="evenodd" />
+              </svg>
+            </div>
+            <div class="ml-3">
+              <p class="text-sm text-red-700">{{ error }}</p>
+            </div>
+          </div>
+        </div>
+        {% endif %}
+
+        {% if success %}
+        <div class="mb-6 bg-green-50 border-l-4 border-green-400 p-4 rounded-md shadow-sm">
+          <div class="flex">
+            <div class="flex-shrink-0">
+              <svg class="h-5 w-5 text-green-400" viewBox="0 0 20 20" fill="currentColor">
+                <path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clip-rule="evenodd" />
+              </svg>
+            </div>
+            <div class="ml-3">
+              <p class="text-sm text-green-700">Audio generated successfully in {{ generation_time }}s!</p>
+            </div>
+          </div>
+        </div>
+        {% endif %}
+        
+        <!-- Sessions panel -->
+        <div class="bg-dark-800 shadow-lg rounded-lg overflow-hidden border border-dark-700 mb-6">
+          <div class="p-6">
+            <div class="flex items-center justify-between mb-4">
+              <h2 class="text-lg font-medium text-white">Sessions</h2>
+              <button id="save-session-btn" type="button" class="btn-primary bg-purple-600 hover:bg-purple-700 active:bg-purple-800 text-sm">
+                <svg class="h-4 w-4 inline mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7H5a2 2 0 00-2 2v9a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-3m-1 4l-3 3m0 0l-3-3m3 3V4"></path>
+                </svg>
+                Save Current
+              </button>
+            </div>
+
+            <!-- Session list -->
+            <div id="session-list" class="space-y-2">
+              <p class="text-sm text-purple-300">No sessions saved yet</p>
+            </div>
+          </div>
+        </div>
+
+        <!-- TTS form -->
+        <div class="bg-dark-800 shadow-lg rounded-lg overflow-hidden border border-dark-700">
+          <form id="tts-form" class="flex flex-col">
+            <div class="p-6">
+              <div class="flex items-center justify-between mb-4">
+                <h2 class="text-lg font-medium text-white">Generate Speech</h2>
+                <span id="active-session-indicator" class="text-sm text-purple-400 hidden">
+                  Session: <span id="active-session-name" class="font-medium"></span>
+                </span>
+              </div>
+              
+              <!-- Text input -->
+              <div class="mb-6">
+                <div class="flex items-center justify-between mb-1">
+                  <label for="text" class="block text-sm font-medium text-white">Text to speak</label>
+                  <span class="text-xs text-purple-300">Insert emotion tags:</span>
+                </div>
+
+                <!-- Emotion tag buttons -->
+                <div class="flex flex-wrap gap-1 mb-2">
+                  <button type="button" class="emotion-tag-btn px-2 py-1 text-xs bg-dark-700 hover:bg-dark-600 text-purple-300 hover:text-white rounded border border-dark-600 hover:border-purple-500 transition-colors" data-tag="laugh">
+                    <span class="font-mono">&lt;laugh&gt;</span>
+                  </button>
+                  <button type="button" class="emotion-tag-btn px-2 py-1 text-xs bg-dark-700 hover:bg-dark-600 text-purple-300 hover:text-white rounded border border-dark-600 hover:border-purple-500 transition-colors" data-tag="sigh">
+                    <span class="font-mono">&lt;sigh&gt;</span>
+                  </button>
+                  <button type="button" class="emotion-tag-btn px-2 py-1 text-xs bg-dark-700 hover:bg-dark-600 text-purple-300 hover:text-white rounded border border-dark-600 hover:border-purple-500 transition-colors" data-tag="chuckle">
+                    <span class="font-mono">&lt;chuckle&gt;</span>
+                  </button>
+                  <button type="button" class="emotion-tag-btn px-2 py-1 text-xs bg-dark-700 hover:bg-dark-600 text-purple-300 hover:text-white rounded border border-dark-600 hover:border-purple-500 transition-colors" data-tag="cough">
+                    <span class="font-mono">&lt;cough&gt;</span>
+                  </button>
+                  <button type="button" class="emotion-tag-btn px-2 py-1 text-xs bg-dark-700 hover:bg-dark-600 text-purple-300 hover:text-white rounded border border-dark-600 hover:border-purple-500 transition-colors" data-tag="sniffle">
+                    <span class="font-mono">&lt;sniffle&gt;</span>
+                  </button>
+                  <button type="button" class="emotion-tag-btn px-2 py-1 text-xs bg-dark-700 hover:bg-dark-600 text-purple-300 hover:text-white rounded border border-dark-600 hover:border-purple-500 transition-colors" data-tag="groan">
+                    <span class="font-mono">&lt;groan&gt;</span>
+                  </button>
+                  <button type="button" class="emotion-tag-btn px-2 py-1 text-xs bg-dark-700 hover:bg-dark-600 text-purple-300 hover:text-white rounded border border-dark-600 hover:border-purple-500 transition-colors" data-tag="yawn">
+                    <span class="font-mono">&lt;yawn&gt;</span>
+                  </button>
+                  <button type="button" class="emotion-tag-btn px-2 py-1 text-xs bg-dark-700 hover:bg-dark-600 text-purple-300 hover:text-white rounded border border-dark-600 hover:border-purple-500 transition-colors" data-tag="gasp">
+                    <span class="font-mono">&lt;gasp&gt;</span>
+                  </button>
+                </div>
+
+                <div class="relative">
+                  <textarea
+                    name="text"
+                    id="text"
+                    rows="4"
+                    maxlength="8192"
+                    class="block w-full rounded-md border-dark-600 bg-dark-700 text-white shadow-sm focus:border-primary-500 focus:ring-primary-500 focus:ring-offset-dark-800 sm:text-sm px-3 py-2"
+                    placeholder="Enter text to convert to speech..."
+                    required
+                  >{{ text if text else "" }}</textarea>
+                  <div class="absolute bottom-2 right-2 text-xs text-purple-300">
+                    <span id="char-count">0</span> / 8192 characters
+                  </div>
+                </div>
+              </div>
+
+              <!-- Language selection -->
+              <div class="mb-6">
+                <label class="block text-sm font-medium text-white mb-2">Language</label>
+                <div class="flex flex-wrap gap-3">
+                  {% for language in AVAILABLE_LANGUAGES %}
+                  <div class="language-option {% if language == 'english' %}active{% endif %}" data-language="{{ language }}">
+                    <input type="radio" name="language" value="{{ language }}" class="hidden" {% if language == 'english' %}checked{% endif %}>
+                    <span class="px-3 py-1 rounded-full bg-dark-700 hover:bg-dark-600 text-white text-sm cursor-pointer">{{ language|capitalize }}</span>
+                  </div>
+                  {% endfor %}
+                </div>
+              </div>
+
+              <!-- Voice selection -->
+              <div class="mb-6">
+                <label class="block text-sm font-medium text-white mb-2">Voice</label>
+                <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+                  {% for voice_option in voices %}
+                  <div class="voice-card {% if voice_option == DEFAULT_VOICE %}active{% endif %}" 
+                       data-voice="{{ voice_option }}" 
+                       data-language="{{ VOICE_TO_LANGUAGE[voice_option] }}"
+                       style="display: {% if VOICE_TO_LANGUAGE[voice_option] != 'english' %}none{% endif %}">
+                    <input type="radio" name="voice" value="{{ voice_option }}" class="hidden" {% if voice_option == DEFAULT_VOICE %}checked{% endif %}>
+                    <div class="flex items-center mb-2">
+                      <span class="font-medium text-white">{{ voice_option|capitalize }}</span>
+                    </div>
+                    <div class="text-xs text-dark-300">
+                      {% if voice_option == "tara" %}Female, English, conversational, clear
+                      {% elif voice_option == "leah" %}Female, English, warm, gentle
+                      {% elif voice_option == "jess" %}Female, English, energetic, youthful
+                      {% elif voice_option == "leo" %}Male, English, authoritative, deep
+                      {% elif voice_option == "dan" %}Male, English, friendly, casual
+                      {% elif voice_option == "mia" %}Female, English, professional, articulate
+                      {% elif voice_option == "zac" %}Male, English, enthusiastic, dynamic
+                      {% elif voice_option == "zoe" %}Female, English, calm, soothing
+                      
+                      <!-- French voices -->
+                      {% elif voice_option == "pierre" %}Male, French, sophisticated
+                      {% elif voice_option == "amelie" %}Female, French, elegant
+                      {% elif voice_option == "marie" %}Female, French, spirited
+                      
+                      <!-- German voices -->
+                      {% elif voice_option == "jana" %}Female, German, clear
+                      {% elif voice_option == "thomas" %}Male, German, authoritative
+                      {% elif voice_option == "max" %}Male, German, energetic
+                      
+                      <!-- Korean voices -->
+                      {% elif voice_option == "유나" %}Female, Korean, melodic
+                      {% elif voice_option == "준서" %}Male, Korean, confident
+                      
+                      <!-- Hindi voice -->
+                      {% elif voice_option == "ऋतिका" %}Female, Hindi, expressive
+                      
+                      <!-- Mandarin voices -->
+                      {% elif voice_option == "长乐" %}Female, Mandarin, gentle
+                      {% elif voice_option == "白芷" %}Female, Mandarin, clear
+                      
+                      <!-- Spanish voices -->
+                      {% elif voice_option == "javi" %}Male, Spanish, warm
+                      {% elif voice_option == "sergio" %}Male, Spanish, professional
+                      {% elif voice_option == "maria" %}Female, Spanish, friendly
+                      
+                      <!-- Italian voices -->
+                      {% elif voice_option == "pietro" %}Male, Italian, passionate
+                      {% elif voice_option == "giulia" %}Female, Italian, expressive
+                      {% elif voice_option == "carlo" %}Male, Italian, refined
+                      {% endif %}
+                    </div>
+                  </div>
+                  {% endfor %}
+                </div>
+              </div>
+
+              <!-- Advanced options (can be expanded) -->
+              <div class="mb-6">
+                <details class="group">
+                  <summary class="list-none flex cursor-pointer">
+                    <span class="text-sm font-medium text-white">Advanced options</span>
+                    <span class="ml-2 text-purple-300">
+                      <svg class="group-open:rotate-180 h-5 w-5 transition-transform" viewBox="0 0 20 20" fill="currentColor">
+                        <path fill-rule="evenodd" d="M5.293 7.293a1 1 0 011.414 0L10 10.586l3.293-3.293a1 1 0 111.414 1.414l-4 4a1 1 0 01-1.414 0l-4-4a1 1 0 010-1.414z" clip-rule="evenodd" />
+                      </svg>
+                    </span>
+                  </summary>
+                  
+                  <!-- Audio generation options -->
+                  <div class="mt-4 grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div>
+                      <label for="model" class="block text-sm font-medium text-white mb-1">Model</label>
+                      <div class="relative">
+                        <select id="model" name="model" class="block w-full rounded-md bg-dark-700 border-dark-600 text-white shadow-sm focus:border-primary-500 focus:ring-primary-500 focus:ring-offset-dark-800 focus:outline-none outline-none sm:text-sm pl-3 pr-10 py-2 appearance-none">
+                          <option value="orpheus" selected>Orpheus 3B (0.1)</option>
+                        </select>
+                        <div class="pointer-events-none absolute inset-y-0 right-0 flex items-center px-2 text-purple-300">
+                          <svg class="h-5 w-5" fill="currentColor" viewBox="0 0 20 20">
+                            <path fill-rule="evenodd" d="M5.293 7.293a1 1 0 011.414 0L10 10.586l3.293-3.293a1 1 0 111.414 1.414l-4 4a1 1 0 01-1.414 0l-4-4a1 1 0 010-1.414z" clip-rule="evenodd" />
+                          </svg>
+                        </div>
+                      </div>
+                    </div>
+                    <div>
+                      <label for="speed" class="block text-sm font-medium text-white mb-1">Speed</label>
+                      <input type="range" id="speed" name="speed" min="0.5" max="1.5" step="0.1" value="1.0"
+                        class="mt-1 w-full h-2 bg-dark-600 rounded-lg appearance-none cursor-pointer">
+                      <div class="flex justify-between text-xs text-purple-300 mt-1">
+                        <span>Slower</span>
+                        <span id="speed-value">1.0</span>
+                        <span>Faster</span>
+                      </div>
+                    </div>
+                  </div>
+                  
+                  <!-- Server configuration section -->
+                  <div class="mt-6 border-t border-dark-700 pt-4">
+                    <h3 class="text-sm font-medium text-white mb-3">Server Configuration</h3>
+                    <p class="text-xs text-purple-300 mb-3">These settings will be saved to a <code class="bg-dark-700 px-1 rounded">.env</code> file. Restart the server to apply changes.</p>
+                    
+                    <!-- Form fields for all .env parameters -->
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                      <!-- Connection settings -->
+                      <div>
+                        <label for="api_url" class="block text-xs font-medium text-white mb-1">API URL</label>
+                        <input type="text" id="api_url" name="ORPHEUS_API_URL" 
+                               placeholder="http://127.0.0.1:1234/v1/completions" 
+                               class="block w-full rounded-md bg-dark-700 border-dark-600 text-white text-sm focus:border-primary-500 focus:ring-primary-500 focus:ring-offset-dark-800 px-3 py-2">
+                      </div>
+                      
+                      <div>
+                        <label for="api_timeout" class="block text-xs font-medium text-white mb-1">API Timeout (seconds)</label>
+                        <input type="number" id="api_timeout" name="ORPHEUS_API_TIMEOUT" min="10" max="1800" step="1"
+                               class="block w-full rounded-md bg-dark-700 border-dark-600 text-white text-sm focus:border-primary-500 focus:ring-primary-500 focus:ring-offset-dark-800 px-3 py-2">
+                      </div>
+                      
+                      <!-- Generation parameters -->
+                      <div>
+                        <label for="max_tokens" class="block text-xs font-medium text-white mb-1">Max Tokens</label>
+                        <input type="number" id="max_tokens" name="ORPHEUS_MAX_TOKENS" min="100" max="200000" step="1"
+                               class="block w-full rounded-md bg-dark-700 border-dark-600 text-white text-sm focus:border-primary-500 focus:ring-primary-500 focus:ring-offset-dark-800 px-3 py-2">
+                      </div>
+                      
+                      <div>
+                        <label for="temperature" class="block text-xs font-medium text-white mb-1">Temperature</label>
+                        <input type="number" id="temperature" name="ORPHEUS_TEMPERATURE" min="0.1" max="1.5" step="0.1"
+                               class="block w-full rounded-md bg-dark-700 border-dark-600 text-white text-sm focus:border-primary-500 focus:ring-primary-500 focus:ring-offset-dark-800 px-3 py-2">
+                      </div>
+                      
+                      <div>
+                        <label for="top_p" class="block text-xs font-medium text-white mb-1">Top P</label>
+                        <input type="number" id="top_p" name="ORPHEUS_TOP_P" min="0.1" max="1" step="0.05"
+                               class="block w-full rounded-md bg-dark-700 border-dark-600 text-white text-sm focus:border-primary-500 focus:ring-primary-500 focus:ring-offset-dark-800 px-3 py-2">
+                      </div>
+                      
+                      <div>
+                        <div class="flex justify-between">
+                          <label class="block text-xs font-medium text-white mb-1">Repetition Penalty</label>
+                          <span class="text-xs text-primary-400">Fixed at 1.1</span>
+                        </div>
+                        <div class="bg-dark-700 text-gray-500 border-dark-600 rounded-md px-3 py-2 text-sm">
+                          Value hardcoded to 1.1 for optimal generation quality
+                        </div>
+                      </div>
+                      
+                      <!-- Server settings -->
+                      <div>
+                        <label for="server_host" class="block text-xs font-medium text-white mb-1">Server Host</label>
+                        <input type="text" id="server_host" name="ORPHEUS_HOST" placeholder="0.0.0.0"
+                               class="block w-full rounded-md bg-dark-700 border-dark-600 text-white text-sm focus:border-primary-500 focus:ring-primary-500 focus:ring-offset-dark-800 px-3 py-2">
+                      </div>
+                      
+                      <div>
+                        <label for="server_port" class="block text-xs font-medium text-white mb-1">Server Port</label>
+                        <input type="number" id="server_port" name="ORPHEUS_PORT" min="1024" max="65535" step="1"
+                               class="block w-full rounded-md bg-dark-700 border-dark-600 text-white text-sm focus:border-primary-500 focus:ring-primary-500 focus:ring-offset-dark-800 px-3 py-2">
+                      </div>
+                      
+                      <!-- Save button and restart button -->
+                      <div class="col-span-1 md:col-span-2 mt-4 flex flex-col md:flex-row gap-4">
+                        <button id="save-config-btn" type="button" 
+                                class="btn-primary bg-purple-600 hover:bg-purple-700 active:bg-purple-800 w-full md:w-auto">
+                          Save Configuration
+                        </button>
+                        <button id="restart-server-btn" type="button" 
+                                class="btn-primary bg-red-600 hover:bg-red-700 active:bg-red-800 w-full md:w-auto hidden">
+                          Restart Server
+                        </button>
+                        <p class="text-xs text-purple-300 mt-2 flex-grow">
+                          <span id="config-status" class="hidden"></span>
+                        </p>
+                      </div>
+                    </div>
+                  </div>
+                </details>
+              </div>
+            </div>
+
+            <div class="bg-dark-900 px-6 py-4 flex items-center justify-between">
+              <div class="text-sm text-purple-300">
+                <p>Supports emotion tags: <span class="font-mono text-xs">&lt;laugh&gt;</span>, <span class="font-mono text-xs">&lt;sigh&gt;</span>, etc.</p>
+              </div>
+              <button type="submit" id="generate-btn" class="btn-primary hover:bg-primary-600 active:bg-primary-800">
+                Generate Speech
+              </button>
+            </div>
+          </form>
+        </div>
+
+        <!-- Queue display -->
+        <div id="queue-container" class="mt-8">
+          <div class="bg-dark-800 shadow-lg rounded-lg overflow-hidden border border-dark-700">
+            <div class="p-6">
+              <div class="flex items-center justify-between mb-4">
+                <h2 class="text-lg font-medium text-white">Generation Queue</h2>
+                <button id="clear-completed-btn" class="text-sm px-3 py-1 bg-dark-700 hover:bg-dark-600 text-white rounded-md border border-dark-600">
+                  Clear Completed
+                </button>
+              </div>
+              <div id="queue-list" class="space-y-4">
+                <p class="text-sm text-purple-300">No generations queued</p>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Recent generations (could be expanded) -->
+        <div class="mt-8">
+          <h2 class="text-lg font-medium text-white mb-4">Tips & Tricks</h2>
+          <div class="bg-dark-800 shadow-lg rounded-lg overflow-hidden border border-dark-700">
+            <div class="p-6">
+              <ul class="list-disc pl-5 text-sm text-purple-300 space-y-2">
+                <li>Use <span class="font-mono text-xs">&lt;laugh&gt;</span> to add laughter to the speech</li>
+                <li>Use <span class="font-mono text-xs">&lt;sigh&gt;</span> for a sighing sound</li>
+                <li>Other supported tags: <span class="font-mono text-xs">&lt;chuckle&gt;</span>, <span class="font-mono text-xs">&lt;cough&gt;</span>, <span class="font-mono text-xs">&lt;sniffle&gt;</span>, <span class="font-mono text-xs">&lt;groan&gt;</span>, <span class="font-mono text-xs">&lt;yawn&gt;</span>, <span class="font-mono text-xs">&lt;gasp&gt;</span></li>
+                <li>For longer audio, the system can generate up to 2 minutes of speech in a single request</li>
+                <li>For API access, use the <code class="font-mono text-xs bg-dark-600 text-primary-300 p-1 rounded">/v1/audio/speech</code> endpoint (OpenAI compatible)</li>
+              </ul>
+            </div>
+          </div>
+        </div>
+      </div>
+    </main>
+
+    <!-- Footer -->
+    <footer class="bg-dark-900 border-t border-dark-700 py-6">
+      <div class="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+        <div class="flex justify-center">
+          <span class="text-purple-300 text-sm">Powered by <a href="https://fastapi.tiangolo.com/" target="_blank" class="text-primary-400 hover:text-primary-300">FASTAPI</a></span>
+        </div>
+      </div>
+    </footer>
+  </div>
+
+  <!-- Queue status indicator (replaces loading overlay) -->
+  <div id="queue-status" class="hidden fixed top-20 right-4 bg-dark-800 p-4 rounded-lg shadow-lg border border-purple-500 z-50 max-w-sm">
+    <div class="flex items-center space-x-3">
+      <div class="animate-spin rounded-full h-8 w-8 border-b-2 border-primary-500"></div>
+      <div class="flex-1">
+        <p class="text-white font-medium">Processing Queue</p>
+        <p class="text-sm text-purple-300"><span id="queue-current">0</span> of <span id="queue-total">0</span> completed</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- Save session modal -->
+  <div id="save-session-modal" class="hidden fixed inset-0 bg-dark-900 bg-opacity-75 flex items-center justify-center z-50">
+    <div class="bg-dark-800 p-6 rounded-lg shadow-lg border border-dark-700 max-w-md w-full mx-4">
+      <h3 class="text-lg font-medium text-white mb-4">Save Session</h3>
+      <div class="mb-4">
+        <label for="session-name-input" class="block text-sm font-medium text-white mb-2">Session Name</label>
+        <input type="text" id="session-name-input" placeholder="Enter session name..."
+               class="block w-full rounded-md border-dark-600 bg-dark-700 text-white shadow-sm focus:border-primary-500 focus:ring-primary-500 sm:text-sm px-3 py-2">
+      </div>
+      <div class="flex justify-end space-x-3">
+        <button id="cancel-save-session" type="button" class="px-4 py-2 text-sm font-medium text-white bg-dark-700 hover:bg-dark-600 rounded-md">
+          Cancel
+        </button>
+        <button id="confirm-save-session" type="button" class="btn-primary bg-purple-600 hover:bg-purple-700 text-sm">
+          Save
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Queue item template -->
+  <template id="queue-item-template">
+    <div class="queue-item bg-dark-900 rounded-lg border border-dark-700 overflow-hidden">
+      <div class="p-4">
+        <div class="flex items-start justify-between mb-3">
+          <div class="flex-1 min-w-0">
+            <h3 class="text-white font-medium truncate queue-item-text"></h3>
+            <div class="flex items-center space-x-2 mt-1">
+              <span class="text-xs text-purple-300 queue-item-voice"></span>
+              <span class="queue-item-status text-xs px-2 py-0.5 rounded-full"></span>
+            </div>
+          </div>
+          <button class="queue-item-remove text-red-400 hover:text-red-300 ml-2 hidden">
+            <svg class="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path>
+            </svg>
+          </button>
+        </div>
+
+        <!-- Loading spinner for pending items -->
+        <div class="queue-item-loading hidden flex items-center space-x-2">
+          <div class="animate-spin rounded-full h-4 w-4 border-b-2 border-primary-500"></div>
+          <span class="text-sm text-purple-300">Generating...</span>
+        </div>
+
+        <!-- Audio player for completed items -->
+        <div class="queue-item-player hidden">
+          <div class="mb-4">
+            <div class="queue-item-waveform w-full h-20"></div>
+          </div>
+
+          <div class="mb-3">
+            <div class="flex items-center justify-between mb-2">
+              <h4 class="text-sm font-medium text-white">Editing Tools</h4>
+              <div class="text-xs text-purple-300 queue-item-edit-indicator">
+                Click and drag on waveform to select region
+              </div>
+            </div>
+            <div class="flex flex-wrap items-center gap-2 mb-3">
+              <button class="queue-item-enable-region inline-flex items-center px-2 py-1 border border-purple-700 rounded-md text-xs font-medium text-white bg-purple-600 hover:bg-purple-700">
+                <svg class="h-3 w-3 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 15l-2 5L9 9l11 4-5 2zm0 0l5 5M7.188 2.239l.777 2.897M5.136 7.965l-2.898-.777M13.95 4.05l-2.122 2.122m-5.657 5.656l-2.12 2.122"></path>
+                </svg>
+                Select
+              </button>
+              <button class="queue-item-delete-region inline-flex items-center px-2 py-1 border border-red-700 rounded-md text-xs font-medium text-white bg-red-600 hover:bg-red-700 disabled:opacity-50" disabled>
+                <svg class="h-3 w-3 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path>
+                </svg>
+                Delete
+              </button>
+              <button class="queue-item-insert-silence inline-flex items-center px-2 py-1 border border-yellow-700 rounded-md text-xs font-medium text-white bg-yellow-600 hover:bg-yellow-700 disabled:opacity-50" disabled>
+                <svg class="h-3 w-3 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6v6m0 0v6m0-6h6m-6 0H6"></path>
+                </svg>
+                Silence
+              </button>
+              <button class="queue-item-clear-regions inline-flex items-center px-2 py-1 border border-dark-600 rounded-md text-xs font-medium text-white bg-dark-700 hover:bg-dark-600">
+                <svg class="h-3 w-3 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path>
+                </svg>
+                Clear
+              </button>
+              <button class="queue-item-undo inline-flex items-center px-2 py-1 border border-dark-600 rounded-md text-xs font-medium text-white bg-dark-700 hover:bg-dark-600 disabled:opacity-50" disabled>
+                <svg class="h-3 w-3 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 10h10a8 8 0 018 8v2M3 10l6 6m-6-6l6-6"></path>
+                </svg>
+                Undo
+              </button>
+            </div>
+
+            <div class="bg-dark-800 rounded-md p-3">
+              <label class="block text-xs font-medium text-white mb-2">Volume Boost</label>
+              <input type="range" class="queue-item-gain w-full h-2 bg-dark-600 rounded-lg appearance-none cursor-pointer" min="0.5" max="5.0" step="0.1" value="1.0">
+              <div class="flex justify-between text-xs text-purple-300 mt-1">
+                <span>Quieter (0.5x)</span>
+                <span class="queue-item-gain-value font-medium">1.0x</span>
+                <span>Louder (5.0x)</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-2">
+            <button class="queue-item-play inline-flex items-center px-3 py-1.5 border border-primary-700 rounded-md text-xs font-medium text-white bg-primary-600 hover:bg-primary-700">
+              <svg class="h-4 w-4 mr-1" fill="currentColor" viewBox="0 0 20 20">
+                <path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zM9.555 7.168A1 1 0 008 8v4a1 1 0 001.555.832l3-2a1 1 0 000-1.664l-3-2z" clip-rule="evenodd" />
+              </svg>
+              Play
+            </button>
+            <a class="queue-item-download inline-flex items-center px-3 py-1.5 border border-dark-600 rounded-md text-xs font-medium text-white bg-dark-700 hover:bg-dark-600" download>
+              <svg class="h-4 w-4 mr-1" fill="currentColor" viewBox="0 0 20 20">
+                <path fill-rule="evenodd" d="M3 17a1 1 0 011-1h12a1 1 0 110 2H4a1 1 0 01-1-1zm3.293-7.707a1 1 0 011.414 0L9 10.586V3a1 1 0 112 0v7.586l1.293-1.293a1 1 0 111.414 1.414l-3 3a1 1 0 01-1.414 0l-3-3a1 1 0 010-1.414z" clip-rule="evenodd" />
+              </svg>
+              Original
+            </a>
+            <button class="queue-item-download-edited inline-flex items-center px-3 py-1.5 border border-green-700 rounded-md text-xs font-medium text-white bg-green-600 hover:bg-green-700 disabled:opacity-50" disabled>
+              <svg class="h-4 w-4 mr-1" fill="currentColor" viewBox="0 0 20 20">
+                <path fill-rule="evenodd" d="M3 17a1 1 0 011-1h12a1 1 0 110 2H4a1 1 0 01-1-1zm3.293-7.707a1 1 0 011.414 0L9 10.586V3a1 1 0 112 0v7.586l1.293-1.293a1 1 0 111.414 1.414l-3 3a1 1 0 01-1.414 0l-3-3a1 1 0 010-1.414z" clip-rule="evenodd" />
+              </svg>
+              Edited
+            </button>
+            <span class="text-xs text-purple-300 ml-auto">
+              <span class="queue-item-duration">--:--</span> • <span class="queue-item-gen-time"></span>s
+            </span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </template>
+
+  <!-- Old audio player template (kept for backward compatibility) -->
+  <template id="audio-player-template">
+    <div class="mt-8 bg-dark-800 shadow-lg rounded-lg overflow-hidden border border-dark-700">
+      <div class="p-6">
+        <h2 class="text-lg font-medium text-white mb-4">Generated Audio</h2>
+
+        <div class="mb-6">
+          <div id="waveform" class="w-full h-24"></div>
+        </div>
+        
+        <div class="mb-4">
+          <div class="flex items-center justify-between mb-2">
+            <h3 class="text-sm font-medium text-white">Editing Tools</h3>
+            <div class="text-xs text-purple-300">
+              <span id="edit-mode-indicator">Click and drag on waveform to select region</span>
+            </div>
+          </div>
+          <div class="flex flex-wrap items-center gap-2 mb-3">
+            <button id="enable-region-btn" class="inline-flex items-center px-3 py-1.5 border border-purple-700 rounded-md shadow-sm text-xs font-medium text-white bg-purple-600 hover:bg-purple-700 focus:outline-none focus:ring-2 focus:ring-purple-500">
+              <svg class="h-4 w-4 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 15l-2 5L9 9l11 4-5 2zm0 0l5 5M7.188 2.239l.777 2.897M5.136 7.965l-2.898-.777M13.95 4.05l-2.122 2.122m-5.657 5.656l-2.12 2.122"></path>
+              </svg>
+              Select Region
+            </button>
+            <button id="delete-region-btn" class="inline-flex items-center px-3 py-1.5 border border-red-700 rounded-md shadow-sm text-xs font-medium text-white bg-red-600 hover:bg-red-700 focus:outline-none focus:ring-2 focus:ring-red-500 disabled:opacity-50 disabled:cursor-not-allowed" disabled>
+              <svg class="h-4 w-4 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path>
+              </svg>
+              Delete Region
+            </button>
+            <button id="insert-silence-btn" class="inline-flex items-center px-3 py-1.5 border border-yellow-700 rounded-md shadow-sm text-xs font-medium text-white bg-yellow-600 hover:bg-yellow-700 focus:outline-none focus:ring-2 focus:ring-yellow-500 disabled:opacity-50 disabled:cursor-not-allowed" disabled>
+              <svg class="h-4 w-4 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6v6m0 0v6m0-6h6m-6 0H6"></path>
+              </svg>
+              Insert Silence
+            </button>
+            <button id="clear-regions-btn" class="inline-flex items-center px-3 py-1.5 border border-dark-600 rounded-md shadow-sm text-xs font-medium text-white bg-dark-700 hover:bg-dark-600 focus:outline-none focus:ring-2 focus:ring-dark-500">
+              <svg class="h-4 w-4 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path>
+              </svg>
+              Clear Selection
+            </button>
+            <button id="undo-edit-btn" class="inline-flex items-center px-3 py-1.5 border border-dark-600 rounded-md shadow-sm text-xs font-medium text-white bg-dark-700 hover:bg-dark-600 focus:outline-none focus:ring-2 focus:ring-dark-500 disabled:opacity-50 disabled:cursor-not-allowed" disabled>
+              <svg class="h-4 w-4 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 10h10a8 8 0 018 8v2M3 10l6 6m-6-6l6-6"></path>
+              </svg>
+              Undo
+            </button>
+          </div>
+
+          <div class="bg-dark-900 rounded-md p-3">
+            <label for="gain" class="block text-sm font-medium text-white mb-2">Volume Boost</label>
+            <input type="range" id="gain" name="gain" min="0.5" max="5.0" step="0.1" value="1.0"
+              class="w-full h-2 bg-dark-600 rounded-lg appearance-none cursor-pointer">
+            <div class="flex justify-between text-xs text-purple-300 mt-1">
+              <span>Quieter (0.5x)</span>
+              <span id="gain-value" class="font-medium">1.0x</span>
+              <span>Louder (5.0x)</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="flex flex-wrap items-center justify-between gap-4">
+          <div class="flex items-center space-x-4">
+            <button id="play-btn" class="inline-flex items-center px-4 py-2 border border-primary-700 rounded-md shadow-sm text-sm font-medium text-white bg-primary-600 hover:bg-primary-700 focus:outline-none focus:ring-2 focus:ring-primary-500 focus:ring-offset-dark-800 focus:ring-offset-2">
+              <svg class="h-5 w-5 mr-2" fill="currentColor" viewBox="0 0 20 20">
+                <path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zM9.555 7.168A1 1 0 008 8v4a1 1 0 001.555.832l3-2a1 1 0 000-1.664l-3-2z" clip-rule="evenodd" />
+              </svg>
+              Play
+            </button>
+            <a id="download-link" href="#" download class="inline-flex items-center px-4 py-2 border border-dark-600 rounded-md shadow-sm text-sm font-medium text-white bg-dark-700 hover:bg-dark-600 focus:outline-none focus:ring-2 focus:ring-purple-500 focus:ring-offset-dark-800 focus:ring-offset-2">
+              <svg class="h-5 w-5 mr-2" fill="currentColor" viewBox="0 0 20 20">
+                <path fill-rule="evenodd" d="M3 17a1 1 0 011-1h12a1 1 0 110 2H4a1 1 0 01-1-1zm3.293-7.707a1 1 0 011.414 0L9 10.586V3a1 1 0 112 0v7.586l1.293-1.293a1 1 0 111.414 1.414l-3 3a1 1 0 01-1.414 0l-3-3a1 1 0 010-1.414z" clip-rule="evenodd" />
+              </svg>
+              Download Original
+            </a>
+            <button id="download-edited-btn" class="inline-flex items-center px-4 py-2 border border-green-700 rounded-md shadow-sm text-sm font-medium text-white bg-green-600 hover:bg-green-700 focus:outline-none focus:ring-2 focus:ring-green-500 focus:ring-offset-dark-800 focus:ring-offset-2 disabled:opacity-50 disabled:cursor-not-allowed" disabled>
+              <svg class="h-5 w-5 mr-2" fill="currentColor" viewBox="0 0 20 20">
+                <path fill-rule="evenodd" d="M3 17a1 1 0 011-1h12a1 1 0 110 2H4a1 1 0 01-1-1zm3.293-7.707a1 1 0 011.414 0L9 10.586V3a1 1 0 112 0v7.586l1.293-1.293a1 1 0 111.414 1.414l-3 3a1 1 0 01-1.414 0l-3-3a1 1 0 010-1.414z" clip-rule="evenodd" />
+              </svg>
+              Download Edited
+            </button>
+          </div>
+          <div class="text-sm text-purple-300">
+            Voice: <span id="voice-name" class="font-medium"></span> •
+            Duration: <span id="audio-duration" class="font-medium">--:--</span> •
+            Generated in: <span id="generation-time" class="font-medium"></span>s
+          </div>
+        </div>
+      </div>
+    </div>
+  </template>
+
+  <!-- JavaScript for interactivity -->
+  <script>
+    document.addEventListener('DOMContentLoaded', function() {
+      // Global variables
+      let wavesurfer;
+      let currentAudioBuffer = null;
+      let editHistory = [];
+      let selectedRegion = null;
+      let isProcessingEdit = false;
+
+      // Queue management
+      let generationQueue = [];
+      let isProcessingQueue = false;
+      let queueIdCounter = 0;
+      // Character counter
+      const textArea = document.getElementById('text');
+      const charCount = document.getElementById('char-count');
+      
+      textArea.addEventListener('input', function() {
+        charCount.textContent = textArea.value.length;
+      });
+      
+      // Initialize char count
+      charCount.textContent = textArea.value.length;
+
+      // Emotion tag insertion
+      const emotionTagButtons = document.querySelectorAll('.emotion-tag-btn');
+      emotionTagButtons.forEach(button => {
+        button.addEventListener('click', function() {
+          const tag = this.getAttribute('data-tag');
+          const tagText = `<${tag}>`;
+
+          // Get current cursor position
+          const startPos = textArea.selectionStart;
+          const endPos = textArea.selectionEnd;
+
+          // Insert tag at cursor position
+          const textBefore = textArea.value.substring(0, startPos);
+          const textAfter = textArea.value.substring(endPos);
+          textArea.value = textBefore + tagText + textAfter;
+
+          // Update character count
+          charCount.textContent = textArea.value.length;
+
+          // Set cursor position after the inserted tag
+          const newCursorPos = startPos + tagText.length;
+          textArea.setSelectionRange(newCursorPos, newCursorPos);
+
+          // Focus back on textarea
+          textArea.focus();
+        });
+      });
+
+      // Language selection
+      const languageOptions = document.querySelectorAll('.language-option');
+      const voiceCards = document.querySelectorAll('.voice-card');
+      
+      languageOptions.forEach(option => {
+        option.addEventListener('click', function() {
+          // Unselect all language options
+          languageOptions.forEach(o => o.classList.remove('active'));
+          
+          // Select this language option
+          this.classList.add('active');
+          
+          // Check the radio button
+          const radio = this.querySelector('input[type="radio"]');
+          radio.checked = true;
+          
+          // Get the selected language
+          const selectedLanguage = this.getAttribute('data-language');
+          
+          // Show/hide voice cards based on language
+          let firstVisibleCard = null;
+          
+          voiceCards.forEach(card => {
+            const cardLanguage = card.getAttribute('data-language');
+            if (cardLanguage === selectedLanguage) {
+              card.style.display = '';
+              if (!firstVisibleCard) {
+                firstVisibleCard = card;
+              }
+            } else {
+              card.style.display = 'none';
+              // If this hidden card was selected, unselect it
+              if (card.classList.contains('active')) {
+                card.classList.remove('active');
+                const cardRadio = card.querySelector('input[type="radio"]');
+                if (cardRadio) {
+                  cardRadio.checked = false;
+                }
+              }
+            }
+          });
+          
+          // If no voice card is selected for this language, select the first one
+          if (firstVisibleCard && document.querySelectorAll(`.voice-card[data-language="${selectedLanguage}"].active:not([style*="display: none"])`).length === 0) {
+            firstVisibleCard.classList.add('active');
+            const firstVisibleRadio = firstVisibleCard.querySelector('input[type="radio"]');
+            if (firstVisibleRadio) {
+              firstVisibleRadio.checked = true;
+            }
+          }
+        });
+      });
+      
+      // Voice card selection
+      voiceCards.forEach(card => {
+        card.addEventListener('click', function() {
+          // Only allow selection of cards that are visible (not display:none)
+          if (this.style.display !== 'none') {
+            // Unselect all cards with the same language
+            const cardLanguage = this.getAttribute('data-language');
+            document.querySelectorAll(`.voice-card[data-language="${cardLanguage}"]`).forEach(c => {
+              c.classList.remove('active');
+              const radio = c.querySelector('input[type="radio"]');
+              if (radio) {
+                radio.checked = false;
+              }
+            });
+            
+            // Select this card
+            this.classList.add('active');
+            
+            // Check the radio button
+            const radio = this.querySelector('input[type="radio"]');
+            if (radio) {
+              radio.checked = true;
+            }
+          }
+        });
+      });
+      
+      // Speed slider
+      const speedSlider = document.getElementById('speed');
+      const speedValue = document.getElementById('speed-value');
+
+      speedSlider.addEventListener('input', function() {
+        speedValue.textContent = speedSlider.value;
+      });
+
+      // Gain slider - will be initialized in setupEditingControls() after audio player is created
+      let gainSlider;
+      let gainValue;
+      let initialGainValue = 1.0;
+
+      // No preview buttons in this version
+      
+      // Audio editing functions
+      async function loadAudioBuffer(url) {
+        const response = await fetch(url);
+        const arrayBuffer = await response.arrayBuffer();
+        const audioContext = new (window.AudioContext || window.webkitAudioContext)();
+        return await audioContext.decodeAudioData(arrayBuffer);
+      }
+
+      function audioBufferToWav(audioBuffer, applyGain = false, gainSliderElement = null) {
+        const numOfChan = audioBuffer.numberOfChannels;
+        const length = audioBuffer.length * numOfChan * 2 + 44;
+        const buffer = new ArrayBuffer(length);
+        const view = new DataView(buffer);
+        const channels = [];
+        let offset = 0;
+        let pos = 0;
+
+        // Get current gain value if applying
+        if (!gainSliderElement) {
+          gainSliderElement = document.getElementById('gain');
+        }
+        const gainMultiplier = applyGain && gainSliderElement ? parseFloat(gainSliderElement.value) : 1.0;
+
+        // Write WAV header
+        setUint32(0x46464952); // "RIFF"
+        setUint32(length - 8); // file length - 8
+        setUint32(0x45564157); // "WAVE"
+        setUint32(0x20746d66); // "fmt " chunk
+        setUint32(16); // length = 16
+        setUint16(1); // PCM (uncompressed)
+        setUint16(numOfChan);
+        setUint32(audioBuffer.sampleRate);
+        setUint32(audioBuffer.sampleRate * 2 * numOfChan); // avg. bytes/sec
+        setUint16(numOfChan * 2); // block-align
+        setUint16(16); // 16-bit
+        setUint32(0x61746164); // "data" - chunk
+        setUint32(length - pos - 4); // chunk length
+
+        // Write interleaved data
+        for (let i = 0; i < audioBuffer.numberOfChannels; i++) {
+          channels.push(audioBuffer.getChannelData(i));
+        }
+
+        while (pos < length) {
+          for (let i = 0; i < numOfChan; i++) {
+            let sample = channels[i][offset] * gainMultiplier;
+            sample = Math.max(-1, Math.min(1, sample)); // Clamp after gain
+            sample = sample < 0 ? sample * 0x8000 : sample * 0x7FFF;
+            view.setInt16(pos, sample, true);
+            pos += 2;
+          }
+          offset++;
+        }
+
+        function setUint16(data) {
+          view.setUint16(pos, data, true);
+          pos += 2;
+        }
+
+        function setUint32(data) {
+          view.setUint32(pos, data, true);
+          pos += 4;
+        }
+
+        return new Blob([buffer], { type: 'audio/wav' });
+      }
+
+      function deleteRegionFromBuffer(audioBuffer, startTime, endTime) {
+        const sampleRate = audioBuffer.sampleRate;
+        const numberOfChannels = audioBuffer.numberOfChannels;
+
+        const startSample = Math.floor(startTime * sampleRate);
+        const endSample = Math.floor(endTime * sampleRate);
+        const newLength = audioBuffer.length - (endSample - startSample);
+
+        const audioContext = new (window.AudioContext || window.webkitAudioContext)();
+        const newBuffer = audioContext.createBuffer(numberOfChannels, newLength, sampleRate);
+
+        for (let channel = 0; channel < numberOfChannels; channel++) {
+          const oldData = audioBuffer.getChannelData(channel);
+          const newData = newBuffer.getChannelData(channel);
+
+          // Copy data before the deleted region
+          for (let i = 0; i < startSample; i++) {
+            newData[i] = oldData[i];
+          }
+
+          // Copy data after the deleted region
+          for (let i = endSample; i < audioBuffer.length; i++) {
+            newData[i - (endSample - startSample)] = oldData[i];
+          }
+        }
+
+        return newBuffer;
+      }
+
+      function insertSilenceInBuffer(audioBuffer, startTime, duration) {
+        const sampleRate = audioBuffer.sampleRate;
+        const numberOfChannels = audioBuffer.numberOfChannels;
+
+        const startSample = Math.floor(startTime * sampleRate);
+        const silenceSamples = Math.floor(duration * sampleRate);
+        const newLength = audioBuffer.length + silenceSamples;
+
+        const audioContext = new (window.AudioContext || window.webkitAudioContext)();
+        const newBuffer = audioContext.createBuffer(numberOfChannels, newLength, sampleRate);
+
+        for (let channel = 0; channel < numberOfChannels; channel++) {
+          const oldData = audioBuffer.getChannelData(channel);
+          const newData = newBuffer.getChannelData(channel);
+
+          // Copy data before insertion point
+          for (let i = 0; i < startSample; i++) {
+            newData[i] = oldData[i];
+          }
+
+          // Silence is already 0 (default), so skip
+
+          // Copy data after insertion point
+          for (let i = startSample; i < audioBuffer.length; i++) {
+            newData[i + silenceSamples] = oldData[i];
+          }
+        }
+
+        return newBuffer;
+      }
+
+      async function updateWaveformFromBuffer(audioBuffer) {
+        const blob = audioBufferToWav(audioBuffer);
+
+        // Clear regions before loading new audio
+        if (wavesurfer && wavesurfer.regions) {
+          wavesurfer.regions.clear();
+        }
+        selectedRegion = null;
+
+        // Load the new waveform and wait for it to be ready
+        return new Promise((resolve) => {
+          wavesurfer.once('ready', function() {
+            // Update buffer AFTER waveform is loaded
+            currentAudioBuffer = audioBuffer;
+            console.log(`Waveform updated. New duration: ${audioBuffer.duration.toFixed(3)}s`);
+
+            // Enable download edited button
+            document.getElementById('download-edited-btn').disabled = false;
+
+            // Re-enable drag selection after loading
+            if (document.getElementById('enable-region-btn').classList.contains('ring-2')) {
+              wavesurfer.enableDragSelection({
+                color: 'rgba(168, 85, 247, 0.3)'
+              });
+            }
+
+            resolve();
+          });
+
+          wavesurfer.loadBlob(blob);
+        });
+      }
+
+      // Function to setup wavesurfer region event handlers
+      function setupWavesurferRegionHandlers() {
+        // Handle region updates
+        wavesurfer.on('region-created', function(region) {
+          console.log(`Region created: ${region.start.toFixed(3)}s to ${region.end.toFixed(3)}s`);
+
+          // Remove other regions to only allow one at a time
+          Object.keys(wavesurfer.regions.list).forEach(id => {
+            if (id !== region.id) {
+              wavesurfer.regions.list[id].remove();
+            }
+          });
+
+          selectedRegion = region;
+          document.getElementById('delete-region-btn').disabled = false;
+          document.getElementById('insert-silence-btn').disabled = false;
+        });
+
+        wavesurfer.on('region-update-end', function(region) {
+          console.log(`Region updated: ${region.start.toFixed(3)}s to ${region.end.toFixed(3)}s`);
+          selectedRegion = region;
+        });
+
+        wavesurfer.on('region-removed', function(region) {
+          if (selectedRegion && selectedRegion.id === region.id) {
+            selectedRegion = null;
+            document.getElementById('delete-region-btn').disabled = true;
+            document.getElementById('insert-silence-btn').disabled = true;
+          }
+        });
+      }
+
+      // Function to initialize WaveSurfer
+      function initWaveSurfer(audioPath) {
+        // If wavesurfer already exists, destroy it to prevent memory leaks
+        if (wavesurfer) {
+          wavesurfer.destroy();
+        }
+
+        // Reset state
+        selectedRegion = null;
+        currentAudioBuffer = null;
+        editHistory = [];
+        isProcessingEdit = false;
+
+        // Reset UI
+        document.getElementById('delete-region-btn').disabled = true;
+        document.getElementById('insert-silence-btn').disabled = true;
+        document.getElementById('undo-edit-btn').disabled = true;
+        document.getElementById('download-edited-btn').disabled = true;
+        document.getElementById('enable-region-btn').classList.remove('ring-2', 'ring-purple-400');
+        document.getElementById('edit-mode-indicator').textContent = 'Click and drag on waveform to select region';
+
+        // Reset gain slider (only if it exists)
+        const gainSliderElement = document.getElementById('gain');
+        const gainValueElement = document.getElementById('gain-value');
+        if (gainSliderElement && gainValueElement) {
+          gainSliderElement.value = 1.0;
+          gainValueElement.textContent = '1.0x';
+          initialGainValue = 1.0;
+        }
+
+        // Create new wavesurfer instance with regions plugin
+        wavesurfer = WaveSurfer.create({
+          container: '#waveform',
+          waveColor: '#38bdf8',
+          progressColor: '#0284c7',
+          cursorColor: '#0ea5e9',
+          barWidth: 3,
+          barRadius: 3,
+          cursorWidth: 1,
+          height: 80,
+          barGap: 2,
+          responsive: true,
+          plugins: [
+            WaveSurfer.regions.create({
+              regionsMinLength: 0.1,
+              dragSelection: false,
+              color: 'rgba(168, 85, 247, 0.3)'
+            })
+          ]
+        });
+
+        // Add gain node to audio chain once backend is created
+        wavesurfer.on('ready', function() {
+          if (wavesurfer.backend && wavesurfer.backend.ac) {
+            const audioContext = wavesurfer.backend.ac;
+            const gainNode = audioContext.createGain();
+            const gainSliderElement = document.getElementById('gain');
+            const currentGain = gainSliderElement ? parseFloat(gainSliderElement.value) : 1.0;
+            gainNode.gain.value = currentGain;
+
+            // Insert gain node between source and destination
+            if (wavesurfer.backend.gainNode) {
+              // Already exists, just update value
+              wavesurfer.backend.gainNode.gain.value = currentGain;
+            } else {
+              // Create and insert into audio chain
+              wavesurfer.backend.gainNode = gainNode;
+              wavesurfer.backend.setFilter(gainNode);
+            }
+          }
+        });
+
+        // Setup region event handlers
+        setupWavesurferRegionHandlers();
+
+        wavesurfer.load('/' + audioPath);
+
+        // Use 'once' instead of 'on' to only run this on initial load, not on every blob load
+        wavesurfer.once('ready', function() {
+          const duration = wavesurfer.getDuration();
+          const minutes = Math.floor(duration / 60);
+          const seconds = Math.floor(duration % 60);
+          document.getElementById('audio-duration').textContent =
+            `${minutes}:${seconds < 10 ? '0' + seconds : seconds}`;
+
+          // Load audio buffer for editing (only on initial load)
+          loadAudioBuffer('/' + audioPath).then(buffer => {
+            currentAudioBuffer = buffer;
+            editHistory = [buffer];
+            console.log(`Initial audio buffer loaded: ${buffer.duration.toFixed(3)}s`);
+          });
+        });
+
+        // Handle audio finishing - switch back to Play button
+        wavesurfer.on('finish', function() {
+          const playBtn = document.getElementById('play-btn');
+          playBtn.innerHTML = `
+            <svg class="h-5 w-5 mr-2" fill="currentColor" viewBox="0 0 20 20">
+              <path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zM9.555 7.168A1 1 0 008 8v4a1 1 0 001.555.832l3-2a1 1 0 000-1.664l-3-2z" clip-rule="evenodd" />
+            </svg>
+            Play
+          `;
+        });
+
+        // Handle window resize to adjust waveform
+        window.addEventListener('resize', function() {
+          if (wavesurfer) {
+            wavesurfer.drawBuffer();
+          }
+        });
+        
+        // Play button
+        const playBtn = document.getElementById('play-btn');
+        playBtn.addEventListener('click', function() {
+          wavesurfer.playPause();
+          
+          if (wavesurfer.isPlaying()) {
+            playBtn.innerHTML = `
+              <svg class="h-5 w-5 mr-2" fill="currentColor" viewBox="0 0 20 20">
+                <path fill-rule="evenodd" d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zM7 8a1 1 0 00-1 1v2a1 1 0 001 1h6a1 1 0 001-1V9a1 1 0 00-1-1H7z" clip-rule="evenodd" />
+              </svg>
+              Pause
+            `;
+          } else {
+            playBtn.innerHTML = `
+              <svg class="h-5 w-5 mr-2" fill="currentColor" viewBox="0 0 20 20">
+                <path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zM9.555 7.168A1 1 0 008 8v4a1 1 0 001.555.832l3-2a1 1 0 000-1.664l-3-2z" clip-rule="evenodd" />
+              </svg>
+              Play
+            `;
+          }
+        });
+      }
+      
+      // Function to create and add the audio player to the DOM
+      function createAudioPlayer(response) {
+        const container = document.getElementById('audio-player-container');
+        const template = document.getElementById('audio-player-template');
+        
+        // Clone the template
+        const audioPlayer = template.content.cloneNode(true);
+        
+        // Clear previous player if exists
+        container.innerHTML = '';
+        
+        // Add the new player
+        container.appendChild(audioPlayer);
+        
+        // Set values
+        document.getElementById('voice-name').textContent = response.voice.charAt(0).toUpperCase() + response.voice.slice(1);
+        document.getElementById('generation-time').textContent = response.generation_time;
+        document.getElementById('download-link').href = '/' + response.output_file;
+
+        // Initialize waveform
+        initWaveSurfer(response.output_file);
+
+        // Setup editing controls every time (buttons are recreated from template)
+        setupEditingControls();
+      }
+      
+      // Queue processing functions
+      function updateQueueUI() {
+        const queueList = document.getElementById('queue-list');
+
+        if (generationQueue.length === 0) {
+          queueList.innerHTML = '<p class="text-sm text-purple-300">No generations queued</p>';
+          return;
+        }
+
+        // Don't rebuild entire UI, just update what's needed
+      }
+
+      function updateQueueStatus() {
+        const queueStatus = document.getElementById('queue-status');
+        const queueCurrent = document.getElementById('queue-current');
+        const queueTotal = document.getElementById('queue-total');
+
+        if (isProcessingQueue) {
+          queueStatus.classList.remove('hidden');
+
+          // Count all queue items by their status
+          const allItems = document.querySelectorAll('.queue-item');
+          let totalItems = 0;
+          let completedItems = 0;
+
+          allItems.forEach(item => {
+            const statusEl = item.querySelector('.queue-item-status');
+            if (statusEl) {
+              totalItems++;
+              const status = statusEl.textContent.trim();
+              if (status === 'Completed' || status === 'Failed') {
+                completedItems++;
+              }
+            }
+          });
+
+          queueCurrent.textContent = completedItems;
+          queueTotal.textContent = totalItems;
+        } else {
+          queueStatus.classList.add('hidden');
+        }
+      }
+
+      function createQueueItem(queueData) {
+        const template = document.getElementById('queue-item-template');
+        const queueItem = template.content.cloneNode(true);
+        const container = queueItem.querySelector('.queue-item');
+
+        container.dataset.queueId = queueData.id;
+
+        // Set text and voice
+        queueItem.querySelector('.queue-item-text').textContent = queueData.text.substring(0, 80) + (queueData.text.length > 80 ? '...' : '');
+        queueItem.querySelector('.queue-item-voice').textContent = `Voice: ${queueData.voice.charAt(0).toUpperCase() + queueData.voice.slice(1)}`;
+
+        // Set status
+        const statusEl = queueItem.querySelector('.queue-item-status');
+        statusEl.textContent = 'Pending';
+        statusEl.classList.add('bg-yellow-600', 'text-white');
+
+        return queueItem;
+      }
+
+      function initQueueItemWaveform(queueItemEl, data) {
+        const waveformContainer = queueItemEl.querySelector('.queue-item-waveform');
+        const uniqueId = 'waveform-' + Date.now() + '-' + Math.random().toString(36).substr(2, 9);
+        waveformContainer.id = uniqueId;
+
+        // Create wavesurfer instance for this queue item
+        const ws = WaveSurfer.create({
+          container: '#' + uniqueId,
+          waveColor: '#38bdf8',
+          progressColor: '#0284c7',
+          cursorColor: '#0ea5e9',
+          barWidth: 2,
+          barRadius: 2,
+          cursorWidth: 1,
+          height: 60,
+          barGap: 2,
+          responsive: true,
+          plugins: [
+            WaveSurfer.regions.create({
+              regionsMinLength: 0.1,
+              dragSelection: false,
+              color: 'rgba(168, 85, 247, 0.3)'
+            })
+          ]
+        });
+
+        // Store data for this item
+        const itemData = {
+          wavesurfer: ws,
+          audioBuffer: null,
+          editHistory: [],
+          selectedRegion: null,
+          initialGain: 1.0,
+          outputFile: data.output_file,
+          voice: data.voice,
+          generationTime: data.generation_time
+        };
+
+        // Add gain node to audio chain - use 'on' not 'once' so it works for blob loads too
+        ws.on('ready', function() {
+          if (ws.backend && ws.backend.ac) {
+            const audioContext = ws.backend.ac;
+            const gainNode = audioContext.createGain();
+            const gainSlider = queueItemEl.querySelector('.queue-item-gain');
+            const currentGain = gainSlider ? parseFloat(gainSlider.value) : 1.0;
+            gainNode.gain.value = currentGain;
+
+            // Insert gain node into audio chain
+            if (ws.backend.gainNode) {
+              // Already exists, just update value
+              ws.backend.gainNode.gain.value = currentGain;
+            } else {
+              // Create and insert into audio chain
+              ws.backend.gainNode = gainNode;
+              ws.backend.setFilter(gainNode);
+            }
+          }
+        });
+
+        ws.load('/' + data.output_file);
+
+        // Use 'once' for one-time initialization
+        ws.once('ready', function() {
+          const duration = ws.getDuration();
+          const minutes = Math.floor(duration / 60);
+          const seconds = Math.floor(duration % 60);
+          queueItemEl.querySelector('.queue-item-duration').textContent =
+            `${minutes}:${seconds < 10 ? '0' + seconds : seconds}`;
+          queueItemEl.querySelector('.queue-item-gen-time').textContent = data.generation_time;
+
+          // Load audio buffer
+          loadAudioBuffer('/' + data.output_file).then(buffer => {
+            itemData.audioBuffer = buffer;
+            // Don't initialize editHistory here - it starts empty
+            // editHistory will be populated as edits are made
+          });
+        });
+
+        // Setup controls for this queue item
+        setupQueueItemControls(queueItemEl, itemData);
+
+        // Set download link
+        queueItemEl.querySelector('.queue-item-download').href = '/' + data.output_file;
+      }
+
+      function setupQueueItemControls(queueItemEl, itemData) {
+        const ws = itemData.wavesurfer;
+
+        // Play/Pause
+        const playBtn = queueItemEl.querySelector('.queue-item-play');
+        playBtn.addEventListener('click', function() {
+          ws.playPause();
+          if (ws.isPlaying()) {
+            playBtn.innerHTML = `
+              <svg class="h-4 w-4 mr-1" fill="currentColor" viewBox="0 0 20 20">
+                <path fill-rule="evenodd" d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zM7 8a1 1 0 00-1 1v2a1 1 0 001 1h6a1 1 0 001-1V9a1 1 0 00-1-1H7z" clip-rule="evenodd" />
+              </svg>
+              Pause
+            `;
+          } else {
+            playBtn.innerHTML = `
+              <svg class="h-4 w-4 mr-1" fill="currentColor" viewBox="0 0 20 20">
+                <path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zM9.555 7.168A1 1 0 008 8v4a1 1 0 001.555.832l3-2a1 1 0 000-1.664l-3-2z" clip-rule="evenodd" />
+              </svg>
+              Play
+            `;
+          }
+        });
+
+        ws.on('finish', function() {
+          playBtn.innerHTML = `
+            <svg class="h-4 w-4 mr-1" fill="currentColor" viewBox="0 0 20 20">
+              <path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zM9.555 7.168A1 1 0 008 8v4a1 1 0 001.555.832l3-2a1 1 0 000-1.664l-3-2z" clip-rule="evenodd" />
+            </svg>
+            Play
+          `;
+        });
+
+        // Gain control
+        const gainSlider = queueItemEl.querySelector('.queue-item-gain');
+        const gainValue = queueItemEl.querySelector('.queue-item-gain-value');
+        gainSlider.addEventListener('input', function() {
+          gainValue.textContent = gainSlider.value + 'x';
+          if (ws.backend && ws.backend.gainNode) {
+            ws.backend.gainNode.gain.value = parseFloat(gainSlider.value);
+          }
+          if (parseFloat(gainSlider.value) !== itemData.initialGain && itemData.audioBuffer) {
+            queueItemEl.querySelector('.queue-item-download-edited').disabled = false;
+          }
+        });
+
+        // Region controls
+        const enableRegionBtn = queueItemEl.querySelector('.queue-item-enable-region');
+        enableRegionBtn.addEventListener('click', function() {
+          ws.enableDragSelection({
+            color: 'rgba(168, 85, 247, 0.3)'
+          });
+          this.classList.add('ring-2', 'ring-purple-400');
+        });
+
+        // Region event handlers
+        ws.on('region-created', function(region) {
+          Object.keys(ws.regions.list).forEach(id => {
+            if (id !== region.id) {
+              ws.regions.list[id].remove();
+            }
+          });
+          itemData.selectedRegion = region;
+          queueItemEl.querySelector('.queue-item-delete-region').disabled = false;
+          queueItemEl.querySelector('.queue-item-insert-silence').disabled = false;
+        });
+
+        ws.on('region-update-end', function(region) {
+          itemData.selectedRegion = region;
+        });
+
+        ws.on('region-removed', function(region) {
+          if (itemData.selectedRegion && itemData.selectedRegion.id === region.id) {
+            itemData.selectedRegion = null;
+            queueItemEl.querySelector('.queue-item-delete-region').disabled = true;
+            queueItemEl.querySelector('.queue-item-insert-silence').disabled = true;
+          }
+        });
+
+        // Delete region
+        queueItemEl.querySelector('.queue-item-delete-region').addEventListener('click', async function() {
+          if (!itemData.selectedRegion || !itemData.audioBuffer) return;
+
+          itemData.editHistory.push(itemData.audioBuffer);
+          const newBuffer = deleteRegionFromBuffer(itemData.audioBuffer, itemData.selectedRegion.start, itemData.selectedRegion.end);
+          await updateQueueItemWaveform(queueItemEl, itemData, newBuffer);
+          queueItemEl.querySelector('.queue-item-undo').disabled = false;
+        });
+
+        // Insert silence
+        queueItemEl.querySelector('.queue-item-insert-silence').addEventListener('click', async function() {
+          if (!itemData.selectedRegion || !itemData.audioBuffer) return;
+
+          const duration = prompt('Enter silence duration in seconds:', '1.0');
+          if (!duration || isNaN(parseFloat(duration))) return;
+
+          itemData.editHistory.push(itemData.audioBuffer);
+          const newBuffer = insertSilenceInBuffer(itemData.audioBuffer, itemData.selectedRegion.start, parseFloat(duration));
+          await updateQueueItemWaveform(queueItemEl, itemData, newBuffer);
+          queueItemEl.querySelector('.queue-item-undo').disabled = false;
+        });
+
+        // Clear regions
+        queueItemEl.querySelector('.queue-item-clear-regions').addEventListener('click', function() {
+          if (ws && ws.regions) {
+            ws.regions.clear();
+            itemData.selectedRegion = null;
+            queueItemEl.querySelector('.queue-item-delete-region').disabled = true;
+            queueItemEl.querySelector('.queue-item-insert-silence').disabled = true;
+          }
+        });
+
+        // Undo
+        queueItemEl.querySelector('.queue-item-undo').addEventListener('click', async function() {
+          if (itemData.editHistory.length > 0) {
+            const previousBuffer = itemData.editHistory.pop();
+            await updateQueueItemWaveform(queueItemEl, itemData, previousBuffer);
+            if (itemData.editHistory.length === 0) {
+              this.disabled = true;
+              queueItemEl.querySelector('.queue-item-download-edited').disabled = true;
+            }
+          }
+        });
+
+        // Download edited
+        queueItemEl.querySelector('.queue-item-download-edited').addEventListener('click', function() {
+          if (!itemData.audioBuffer) return;
+          const gainSlider = queueItemEl.querySelector('.queue-item-gain');
+          const blob = audioBufferToWav(itemData.audioBuffer, true, gainSlider);
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.style.display = 'none';
+          a.href = url;
+          const currentGainValue = parseFloat(gainSlider.value);
+          const gainSuffix = currentGainValue !== 1.0 ? `-gain${currentGainValue}x` : '';
+          a.download = `edited-audio${gainSuffix}.wav`;
+          document.body.appendChild(a);
+          a.click();
+          setTimeout(() => {
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+          }, 100);
+        });
+
+        // Remove item
+        queueItemEl.querySelector('.queue-item-remove').addEventListener('click', function() {
+          if (ws) ws.destroy();
+          queueItemEl.remove();
+
+          // Check if queue is empty
+          const queueList = document.getElementById('queue-list');
+          if (queueList.querySelectorAll('.queue-item').length === 0) {
+            queueList.innerHTML = '<p class="text-sm text-purple-300">No generations queued</p>';
+          }
+        });
+      }
+
+      async function updateQueueItemWaveform(queueItemEl, itemData, audioBuffer) {
+        const blob = audioBufferToWav(audioBuffer);
+
+        if (itemData.wavesurfer && itemData.wavesurfer.regions) {
+          itemData.wavesurfer.regions.clear();
+        }
+        itemData.selectedRegion = null;
+
+        return new Promise((resolve) => {
+          itemData.wavesurfer.once('ready', function() {
+            itemData.audioBuffer = audioBuffer;
+            queueItemEl.querySelector('.queue-item-download-edited').disabled = false;
+
+            // Gain node is automatically re-added by the ws.on('ready') handler
+
+            if (queueItemEl.querySelector('.queue-item-enable-region').classList.contains('ring-2')) {
+              itemData.wavesurfer.enableDragSelection({
+                color: 'rgba(168, 85, 247, 0.3)'
+              });
+            }
+            resolve();
+          });
+
+          itemData.wavesurfer.loadBlob(blob);
+        });
+      }
+
+      async function processQueue() {
+        if (isProcessingQueue || generationQueue.length === 0) return;
+
+        isProcessingQueue = true;
+        updateQueueStatus();
+
+        while (generationQueue.length > 0) {
+          const queueData = generationQueue[0];
+          const queueItemEl = document.querySelector(`[data-queue-id="${queueData.id}"]`);
+
+          if (queueItemEl) {
+            // Update status to processing
+            const statusEl = queueItemEl.querySelector('.queue-item-status');
+            statusEl.textContent = 'Generating';
+            statusEl.classList.remove('bg-yellow-600');
+            statusEl.classList.add('bg-blue-600');
+
+            // Show loading spinner
+            queueItemEl.querySelector('.queue-item-loading').classList.remove('hidden');
+          }
+
+          try {
+            const response = await fetch('/speak', {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/json'
+              },
+              body: JSON.stringify({
+                text: queueData.text,
+                voice: queueData.voice
+              })
+            });
+
+            if (!response.ok) {
+              throw new Error('Failed to generate speech');
+            }
+
+            const data = await response.json();
+
+            // Update queue item with result
+            if (queueItemEl) {
+              // Hide loading, show player
+              queueItemEl.querySelector('.queue-item-loading').classList.add('hidden');
+              queueItemEl.querySelector('.queue-item-player').classList.remove('hidden');
+
+              // Update status
+              const statusEl = queueItemEl.querySelector('.queue-item-status');
+              statusEl.textContent = 'Completed';
+              statusEl.classList.remove('bg-blue-600');
+              statusEl.classList.add('bg-green-600');
+
+              // Show remove button
+              queueItemEl.querySelector('.queue-item-remove').classList.remove('hidden');
+
+              // Initialize waveform for this item
+              initQueueItemWaveform(queueItemEl, data);
+            }
+
+            updateQueueStatus();
+
+          } catch (error) {
+            console.error('Error generating speech:', error);
+
+            if (queueItemEl) {
+              const statusEl = queueItemEl.querySelector('.queue-item-status');
+              statusEl.textContent = 'Failed';
+              statusEl.classList.remove('bg-blue-600');
+              statusEl.classList.add('bg-red-600');
+
+              queueItemEl.querySelector('.queue-item-loading').classList.add('hidden');
+              queueItemEl.querySelector('.queue-item-remove').classList.remove('hidden');
+            }
+
+            updateQueueStatus();
+          }
+
+          // Remove from queue
+          generationQueue.shift();
+        }
+
+        isProcessingQueue = false;
+        updateQueueStatus();
+      }
+
+      // Form submission handler
+      const form = document.getElementById('tts-form');
+      form.addEventListener('submit', async function(event) {
+        // Prevent default form submission
+        event.preventDefault();
+
+        // Get form data
+        const text = document.getElementById('text').value;
+        const voice = document.querySelector('input[name="voice"]:checked').value;
+
+        if (!text.trim()) {
+          alert('Please enter some text to generate speech');
+          return;
+        }
+
+        // Add to queue
+        const queueData = {
+          id: queueIdCounter++,
+          text: text,
+          voice: voice
+        };
+
+        generationQueue.push(queueData);
+
+        // Add queue item to UI
+        const queueList = document.getElementById('queue-list');
+        if (queueList.querySelector('p')) {
+          queueList.innerHTML = '';
+        }
+        queueList.appendChild(createQueueItem(queueData));
+
+        // Start processing queue
+        processQueue();
+      });
+      
+      // Initialize audio player if output file exists from server-side rendering
+      {% if output_file %}
+      createAudioPlayer({
+        voice: "{{ voice if voice else DEFAULT_VOICE }}",
+        output_file: "{{ output_file }}",
+        generation_time: "{{ generation_time }}"
+      });
+      {% endif %}
+      
+      // Configuration management
+      async function loadConfigValues() {
+        try {
+          const response = await fetch('/get_config');
+          if (!response.ok) {
+            throw new Error('Failed to load configuration');
+          }
+          
+          const config = await response.json();
+          
+          // Populate form fields with config values
+          document.querySelectorAll('input[name^="ORPHEUS_"]').forEach(input => {
+            const name = input.name;
+            if (config[name] !== undefined) {
+              input.value = config[name];
+            }
+          });
+          
+          console.log('Configuration loaded successfully');
+        } catch (error) {
+          console.error('Error loading configuration:', error);
+        }
+      }
+      
+      // Save configuration
+      async function saveConfiguration() {
+        const configData = {};
+        
+        // Collect values from all configuration inputs
+        document.querySelectorAll('input[name^="ORPHEUS_"]').forEach(input => {
+          configData[input.name] = input.value;
+        });
+        
+        try {
+          const response = await fetch('/save_config', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json'
+            },
+            body: JSON.stringify(configData)
+          });
+          
+          if (!response.ok) {
+            throw new Error('Failed to save configuration');
+          }
+          
+          const result = await response.json();
+          
+          // Show success message
+          const statusElem = document.getElementById('config-status');
+          statusElem.textContent = result.message;
+          statusElem.classList.remove('hidden');
+          statusElem.classList.add('text-green-400');
+          
+          // Hide message after 5 seconds
+          setTimeout(() => {
+            statusElem.classList.add('hidden');
+          }, 5000);
+          
+        } catch (error) {
+          console.error('Error saving configuration:', error);
+          
+          // Show error message
+          const statusElem = document.getElementById('config-status');
+          statusElem.textContent = 'Error saving configuration. Please try again.';
+          statusElem.classList.remove('hidden');
+          statusElem.classList.add('text-red-400');
+          
+          // Hide message after 5 seconds
+          setTimeout(() => {
+            statusElem.classList.add('hidden');
+          }, 5000);
+        }
+      }
+      
+      // Function to restart the server
+      async function restartServer() {
+        const restartBtn = document.getElementById('restart-server-btn');
+        restartBtn.disabled = true;
+        restartBtn.textContent = 'Restarting...';
+        
+        try {
+          const response = await fetch('/restart_server', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json'
+            }
+          });
+          
+          if (!response.ok) {
+            throw new Error('Failed to restart server');
+          }
+          
+          const result = await response.json();
+          
+          // Show server restarting message and overlay
+          const statusElem = document.getElementById('config-status');
+          statusElem.textContent = result.message;
+          statusElem.classList.remove('hidden');
+          statusElem.classList.add('text-yellow-400');
+          
+          // Show loading overlay with different message
+          const loadingOverlay = document.getElementById('loading-overlay');
+          loadingOverlay.querySelector('p').textContent = 'Server is restarting...';
+          loadingOverlay.classList.remove('hidden');
+          
+          // Poll for server readiness, then do a complete page reload with cache busting
+          function checkServerReady() {
+            console.log("Checking if server is ready...");
+            fetch('/get_config?cache=' + Date.now(), {
+              cache: 'no-store',
+              headers: { 'pragma': 'no-cache' }
+            })
+              .then(response => {
+                if (response.ok) {
+                  console.log("Server is up and running, forcing complete page reload");
+                  // Force a complete reload with cache busting
+                  window.location = window.location.pathname + '?t=' + Date.now();
+                } else {
+                  console.log("Server not ready yet, status: " + response.status);
+                  setTimeout(checkServerReady, 1000);
+                }
+              })
+              .catch(error => {
+                console.log("Server not responding yet, waiting...");
+                setTimeout(checkServerReady, 1000);
+              });
+          }
+
+          // Start checking after initial delay
+          setTimeout(checkServerReady, 2000);
+          
+        } catch (error) {
+          console.error('Error restarting server:', error);
+          
+          // Show error message
+          const statusElem = document.getElementById('config-status');
+          statusElem.textContent = 'Error restarting server. Please try again.';
+          statusElem.classList.remove('hidden');
+          statusElem.classList.add('text-red-400');
+          
+          // Reset button
+          restartBtn.disabled = false;
+          restartBtn.textContent = 'Restart Server';
+        }
+      }
+      
+      // Add event listeners
+      document.getElementById('save-config-btn').addEventListener('click', function() {
+        saveConfiguration();
+        // Show restart button after saving
+        const restartBtn = document.getElementById('restart-server-btn');
+        restartBtn.classList.remove('hidden');
+      });
+      
+      document.getElementById('restart-server-btn').addEventListener('click', restartServer);
+      
+      // Load configuration values when page loads
+      loadConfigValues();
+
+      // Session management
+      let activeSessionId = null;
+
+      // Load sessions list
+      async function loadSessions() {
+        try {
+          const response = await fetch('/sessions');
+          if (!response.ok) throw new Error('Failed to load sessions');
+
+          const data = await response.json();
+          const sessionList = document.getElementById('session-list');
+
+          if (data.sessions.length === 0) {
+            sessionList.innerHTML = '<p class="text-sm text-purple-300">No sessions saved yet</p>';
+            return;
+          }
+
+          sessionList.innerHTML = '';
+          data.sessions.forEach(session => {
+            const sessionItem = document.createElement('div');
+            sessionItem.className = 'flex items-center justify-between p-3 bg-dark-700 rounded-md hover:bg-dark-600 transition-colors';
+            sessionItem.draggable = true;
+            sessionItem.dataset.sessionId = session.id;
+            sessionItem.dataset.encodedId = session.encoded_id;
+
+            const modifiedDate = new Date(session.modified * 1000).toLocaleString();
+
+            sessionItem.innerHTML = `
+              <div class="flex items-center space-x-2 flex-1 min-w-0">
+                <div class="drag-handle cursor-move text-purple-400 hover:text-purple-300 p-1 flex-shrink-0" title="Drag to reorder">
+                  <svg class="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 8h16M4 16h16"></path>
+                  </svg>
+                </div>
+                <div class="flex-1 cursor-pointer load-session-trigger min-w-0">
+                  <span class="text-white font-medium">${session.id}</span>
+                  <span class="text-xs text-purple-300 ml-2">${modifiedDate}</span>
+                </div>
+              </div>
+              <div class="flex space-x-2 flex-shrink-0">
+                <button class="delete-session-btn text-red-400 hover:text-red-300 p-1" data-session-id="${session.id}" title="Delete session">
+                  <svg class="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path>
+                  </svg>
+                </button>
+              </div>
+            `;
+
+            sessionList.appendChild(sessionItem);
+          });
+
+          // Add event listeners
+          // Click anywhere on session item to load it
+          document.querySelectorAll('#session-list > div[draggable="true"]').forEach(item => {
+            item.addEventListener('click', function(e) {
+              // Don't trigger if clicking on drag handle or delete button
+              if (e.target.closest('.drag-handle') || e.target.closest('.delete-session-btn')) {
+                return;
+              }
+              loadSession(this.dataset.encodedId, this.dataset.sessionId);
+            });
+          });
+
+          document.querySelectorAll('.delete-session-btn').forEach(btn => {
+            btn.addEventListener('click', function(e) {
+              e.stopPropagation();
+              const parent = this.closest('[data-encoded-id]');
+              deleteSession(parent.dataset.encodedId, parent.dataset.sessionId);
+            });
+          });
+
+          // Add drag and drop event listeners
+          setupDragAndDrop();
+
+        } catch (error) {
+          console.error('Error loading sessions:', error);
+        }
+      }
+
+      // Drag and drop functionality
+      let draggedElement = null;
+
+      function setupDragAndDrop() {
+        const sessionItems = document.querySelectorAll('#session-list > div[draggable="true"]');
+
+        sessionItems.forEach(item => {
+          item.addEventListener('dragstart', handleDragStart);
+          item.addEventListener('dragover', handleDragOver);
+          item.addEventListener('drop', handleDrop);
+          item.addEventListener('dragend', handleDragEnd);
+          item.addEventListener('dragenter', handleDragEnter);
+          item.addEventListener('dragleave', handleDragLeave);
+        });
+      }
+
+      function handleDragStart(e) {
+        draggedElement = this;
+        e.dataTransfer.effectAllowed = 'move';
+        e.dataTransfer.setData('text/html', this.innerHTML);
+        this.classList.add('opacity-50');
+      }
+
+      function handleDragOver(e) {
+        if (e.preventDefault) {
+          e.preventDefault();
+        }
+        e.dataTransfer.dropEffect = 'move';
+        return false;
+      }
+
+      function handleDragEnter(e) {
+        if (this !== draggedElement) {
+          this.classList.add('border-2', 'border-primary-500');
+        }
+      }
+
+      function handleDragLeave(e) {
+        this.classList.remove('border-2', 'border-primary-500');
+      }
+
+      function handleDrop(e) {
+        if (e.stopPropagation) {
+          e.stopPropagation();
+        }
+
+        this.classList.remove('border-2', 'border-primary-500');
+
+        if (draggedElement !== this) {
+          // Get all session items
+          const sessionList = document.getElementById('session-list');
+          const items = Array.from(sessionList.querySelectorAll('div[draggable="true"]'));
+
+          const draggedIndex = items.indexOf(draggedElement);
+          const targetIndex = items.indexOf(this);
+
+          // Reorder in DOM
+          if (draggedIndex < targetIndex) {
+            this.parentNode.insertBefore(draggedElement, this.nextSibling);
+          } else {
+            this.parentNode.insertBefore(draggedElement, this);
+          }
+
+          // Save new order to backend
+          saveSessionOrder();
+        }
+
+        return false;
+      }
+
+      function handleDragEnd(e) {
+        this.classList.remove('opacity-50');
+
+        // Remove all drag styling
+        document.querySelectorAll('#session-list > div[draggable="true"]').forEach(item => {
+          item.classList.remove('border-2', 'border-primary-500', 'opacity-50');
+        });
+      }
+
+      async function saveSessionOrder() {
+        const sessionList = document.getElementById('session-list');
+        const items = Array.from(sessionList.querySelectorAll('div[draggable="true"]'));
+        const order = items.map(item => item.dataset.encodedId);
+
+        try {
+          const response = await fetch('/sessions/reorder', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json'
+            },
+            body: JSON.stringify({ order })
+          });
+
+          if (!response.ok) {
+            console.error('Failed to save session order');
+          }
+        } catch (error) {
+          console.error('Error saving session order:', error);
+        }
+      }
+
+      // Load a session
+      async function loadSession(encodedId, displayName) {
+        try {
+          const response = await fetch(`/sessions/${encodedId}`);
+          if (!response.ok) throw new Error('Failed to load session');
+
+          const data = await response.json();
+
+          // Set the text area
+          textArea.value = data.prompt;
+          charCount.textContent = textArea.value.length;
+
+          // Set the voice
+          const voiceCard = document.querySelector(`.voice-card[data-voice="${data.voice}"]`);
+          if (voiceCard) {
+            // Get the language of this voice
+            const voiceLanguage = voiceCard.dataset.language;
+
+            // Switch to that language
+            const languageOption = document.querySelector(`.language-option[data-language="${voiceLanguage}"]`);
+            if (languageOption) {
+              languageOption.click();
+            }
+
+            // Select the voice
+            voiceCard.click();
+          }
+
+          // Set active session (use display name for UI)
+          activeSessionId = displayName;
+          document.getElementById('active-session-name').textContent = displayName;
+          document.getElementById('active-session-indicator').classList.remove('hidden');
+
+        } catch (error) {
+          console.error('Error loading session:', error);
+          alert('Failed to load session');
+        }
+      }
+
+      // Delete a session
+      async function deleteSession(encodedId, displayName) {
+        if (!confirm(`Delete session "${displayName}"?`)) return;
+
+        try {
+          const response = await fetch(`/sessions/${encodedId}`, {
+            method: 'DELETE'
+          });
+          if (!response.ok) throw new Error('Failed to delete session');
+
+          // Reload sessions
+          loadSessions();
+
+          // Clear active session if it was deleted
+          if (activeSessionId === displayName) {
+            activeSessionId = null;
+            document.getElementById('active-session-indicator').classList.add('hidden');
+          }
+
+        } catch (error) {
+          console.error('Error deleting session:', error);
+          alert('Failed to delete session');
+        }
+      }
+
+      // Save session modal handlers
+      document.getElementById('save-session-btn').addEventListener('click', function() {
+        const text = textArea.value.trim();
+        if (!text) {
+          alert('Please enter some text before saving a session');
+          return;
+        }
+
+        // Pre-fill with active session name if updating
+        if (activeSessionId) {
+          document.getElementById('session-name-input').value = activeSessionId;
+        } else {
+          document.getElementById('session-name-input').value = '';
+        }
+
+        document.getElementById('save-session-modal').classList.remove('hidden');
+        document.getElementById('session-name-input').focus();
+      });
+
+      document.getElementById('cancel-save-session').addEventListener('click', function() {
+        document.getElementById('save-session-modal').classList.add('hidden');
+      });
+
+      document.getElementById('confirm-save-session').addEventListener('click', async function() {
+        const sessionName = document.getElementById('session-name-input').value.trim();
+        if (!sessionName) {
+          alert('Please enter a session name');
+          return;
+        }
+
+        const text = textArea.value;
+        const voiceElement = document.querySelector('input[name="voice"]:checked');
+
+        if (!voiceElement) {
+          alert('Please select a voice before saving the session');
+          return;
+        }
+
+        const voice = voiceElement.value;
+
+        try {
+          const response = await fetch('/sessions/save', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json'
+            },
+            body: JSON.stringify({
+              session_id: sessionName,
+              prompt: text,
+              voice: voice
+            })
+          });
+
+          if (!response.ok) {
+            // Try to get error details from response
+            let errorMessage = 'Failed to save session';
+            try {
+              const errorData = await response.json();
+              if (errorData.message) {
+                errorMessage = errorData.message;
+              }
+            } catch (e) {
+              // If we can't parse the error, use status text
+              errorMessage = `Failed to save session: ${response.status} ${response.statusText}`;
+            }
+            throw new Error(errorMessage);
+          }
+
+          const result = await response.json();
+
+          // Set as active session
+          activeSessionId = sessionName;
+          document.getElementById('active-session-name').textContent = sessionName;
+          document.getElementById('active-session-indicator').classList.remove('hidden');
+
+          // Close modal
+          document.getElementById('save-session-modal').classList.add('hidden');
+
+          // Reload sessions
+          loadSessions();
+
+        } catch (error) {
+          console.error('Error saving session:', error);
+          alert(error.message || 'Failed to save session. Please try again.');
+        }
+      });
+
+      // Allow Enter key to save in modal
+      document.getElementById('session-name-input').addEventListener('keypress', function(e) {
+        if (e.key === 'Enter') {
+          document.getElementById('confirm-save-session').click();
+        }
+      });
+
+      // Load sessions on page load
+      loadSessions();
+
+      // Clear completed button
+      document.getElementById('clear-completed-btn').addEventListener('click', function() {
+        const queueList = document.getElementById('queue-list');
+        const completedItems = queueList.querySelectorAll('.queue-item');
+
+        completedItems.forEach(item => {
+          const statusEl = item.querySelector('.queue-item-status');
+          if (statusEl && statusEl.textContent === 'Completed') {
+            item.remove();
+          }
+        });
+
+        // Check if queue is empty
+        if (queueList.querySelectorAll('.queue-item').length === 0) {
+          queueList.innerHTML = '<p class="text-sm text-purple-300">No generations queued</p>';
+        }
+
+        // Update queue status in case it's still processing
+        updateQueueStatus();
+      });
+
+      // Function to setup audio editing controls (called after audio player is created)
+      function setupEditingControls() {
+        // Initialize gain slider
+        gainSlider = document.getElementById('gain');
+        gainValue = document.getElementById('gain-value');
+        initialGainValue = 1.0;
+
+        gainSlider.addEventListener('input', function() {
+          gainValue.textContent = gainSlider.value + 'x';
+          if (wavesurfer && wavesurfer.backend && wavesurfer.backend.gainNode) {
+            wavesurfer.backend.gainNode.gain.value = parseFloat(gainSlider.value);
+          }
+
+          // Enable "Download Edited" button if gain differs from initial value and audio exists
+          const downloadEditedBtn = document.getElementById('download-edited-btn');
+          if (downloadEditedBtn && currentAudioBuffer) {
+            const currentGain = parseFloat(gainSlider.value);
+            if (currentGain !== initialGainValue) {
+              downloadEditedBtn.disabled = false;
+            }
+          }
+        });
+
+        document.getElementById('enable-region-btn').addEventListener('click', function() {
+          console.log('Enable region button clicked, wavesurfer exists:', !!wavesurfer);
+          console.log('Wavesurfer has regions:', wavesurfer && !!wavesurfer.regions);
+
+          if (wavesurfer && wavesurfer.regions) {
+            console.log('Enabling drag selection...');
+            wavesurfer.enableDragSelection({
+              color: 'rgba(168, 85, 247, 0.3)'
+            });
+
+            this.classList.add('ring-2', 'ring-purple-400');
+            document.getElementById('edit-mode-indicator').textContent = 'Region selection enabled - drag on waveform';
+          } else {
+            console.error('Cannot enable region selection - wavesurfer not ready');
+          }
+        });
+
+        document.getElementById('delete-region-btn').addEventListener('click', async function() {
+          if (!selectedRegion || !currentAudioBuffer || isProcessingEdit) return;
+
+          isProcessingEdit = true;
+          const startTime = selectedRegion.start;
+          const endTime = selectedRegion.end;
+
+          // Store the buffer we're about to modify
+          const bufferToModify = currentAudioBuffer;
+
+          console.log(`Deleting region from ${startTime.toFixed(3)}s to ${endTime.toFixed(3)}s`);
+          console.log(`Current buffer duration BEFORE edit: ${bufferToModify.duration.toFixed(3)}s`);
+
+          // Save current state to history BEFORE modification
+          editHistory.push(bufferToModify);
+          document.getElementById('undo-edit-btn').disabled = false;
+
+          // Delete region
+          const newBuffer = deleteRegionFromBuffer(bufferToModify, startTime, endTime);
+          console.log(`New buffer duration after deletion: ${newBuffer.duration.toFixed(3)}s`);
+
+          // Wait for the update to complete before allowing next edit
+          await updateWaveformFromBuffer(newBuffer);
+          console.log(`Current buffer AFTER update: ${currentAudioBuffer.duration.toFixed(3)}s`);
+
+          isProcessingEdit = false;
+        });
+
+        document.getElementById('insert-silence-btn').addEventListener('click', async function() {
+          if (!selectedRegion || !currentAudioBuffer || isProcessingEdit) return;
+
+          // Prompt for silence duration
+          const duration = prompt('Enter silence duration in seconds:', '1.0');
+          if (!duration || isNaN(parseFloat(duration))) return;
+
+          isProcessingEdit = true;
+          const silenceDuration = parseFloat(duration);
+          const insertPosition = selectedRegion.start;
+
+          // Store the buffer we're about to modify
+          const bufferToModify = currentAudioBuffer;
+
+          console.log(`Inserting ${silenceDuration}s of silence at ${insertPosition.toFixed(3)}s`);
+          console.log(`Current buffer duration BEFORE edit: ${bufferToModify.duration.toFixed(3)}s`);
+
+          // Save current state to history BEFORE modification
+          editHistory.push(bufferToModify);
+          document.getElementById('undo-edit-btn').disabled = false;
+
+          // Insert silence
+          const newBuffer = insertSilenceInBuffer(bufferToModify, insertPosition, silenceDuration);
+          console.log(`New buffer duration after insertion: ${newBuffer.duration.toFixed(3)}s`);
+
+          // Wait for the update to complete before allowing next edit
+          await updateWaveformFromBuffer(newBuffer);
+          console.log(`Current buffer AFTER update: ${currentAudioBuffer.duration.toFixed(3)}s`);
+
+          isProcessingEdit = false;
+        });
+
+        document.getElementById('clear-regions-btn').addEventListener('click', function() {
+          if (wavesurfer && wavesurfer.regions) {
+            wavesurfer.regions.clear();
+            selectedRegion = null;
+            document.getElementById('delete-region-btn').disabled = true;
+            document.getElementById('insert-silence-btn').disabled = true;
+          }
+        });
+
+        document.getElementById('undo-edit-btn').addEventListener('click', async function() {
+          if (editHistory.length > 1) {
+            // Remove current state
+            editHistory.pop();
+            // Get previous state
+            const previousBuffer = editHistory[editHistory.length - 1];
+            await updateWaveformFromBuffer(previousBuffer);
+
+            // Disable undo if no more history
+            if (editHistory.length <= 1) {
+              this.disabled = true;
+              document.getElementById('download-edited-btn').disabled = true;
+            }
+          }
+        });
+
+        document.getElementById('download-edited-btn').addEventListener('click', function() {
+          if (!currentAudioBuffer) return;
+
+          const blob = audioBufferToWav(currentAudioBuffer, true); // Apply gain
+          const url = URL.createObjectURL(blob);
+
+          // Create temporary download link
+          const a = document.createElement('a');
+          a.style.display = 'none';
+          a.href = url;
+          const gainSliderElement = document.getElementById('gain');
+          const currentGainValue = gainSliderElement ? parseFloat(gainSliderElement.value) : 1.0;
+          const gainSuffix = currentGainValue !== 1.0 ? `-gain${currentGainValue}x` : '';
+          a.download = `edited-audio${gainSuffix}.wav`;
+          document.body.appendChild(a);
+          a.click();
+
+          // Cleanup
+          setTimeout(() => {
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+          }, 100);
+        });
+      }
+    });
+  </script>
+</body>
+</html>
