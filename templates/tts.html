@@ -164,12 +164,44 @@
               
               <!-- Text input -->
               <div class="mb-6">
-                <label for="text" class="block text-sm font-medium text-white mb-1">Text to speak</label>
+                <div class="flex items-center justify-between mb-1">
+                  <label for="text" class="block text-sm font-medium text-white">Text to speak</label>
+                  <span class="text-xs text-purple-300">Insert emotion tags:</span>
+                </div>
+
+                <!-- Emotion tag buttons -->
+                <div class="flex flex-wrap gap-1 mb-2">
+                  <button type="button" class="emotion-tag-btn px-2 py-1 text-xs bg-dark-700 hover:bg-dark-600 text-purple-300 hover:text-white rounded border border-dark-600 hover:border-purple-500 transition-colors" data-tag="laugh">
+                    <span class="font-mono">&lt;laugh&gt;</span>
+                  </button>
+                  <button type="button" class="emotion-tag-btn px-2 py-1 text-xs bg-dark-700 hover:bg-dark-600 text-purple-300 hover:text-white rounded border border-dark-600 hover:border-purple-500 transition-colors" data-tag="sigh">
+                    <span class="font-mono">&lt;sigh&gt;</span>
+                  </button>
+                  <button type="button" class="emotion-tag-btn px-2 py-1 text-xs bg-dark-700 hover:bg-dark-600 text-purple-300 hover:text-white rounded border border-dark-600 hover:border-purple-500 transition-colors" data-tag="chuckle">
+                    <span class="font-mono">&lt;chuckle&gt;</span>
+                  </button>
+                  <button type="button" class="emotion-tag-btn px-2 py-1 text-xs bg-dark-700 hover:bg-dark-600 text-purple-300 hover:text-white rounded border border-dark-600 hover:border-purple-500 transition-colors" data-tag="cough">
+                    <span class="font-mono">&lt;cough&gt;</span>
+                  </button>
+                  <button type="button" class="emotion-tag-btn px-2 py-1 text-xs bg-dark-700 hover:bg-dark-600 text-purple-300 hover:text-white rounded border border-dark-600 hover:border-purple-500 transition-colors" data-tag="sniffle">
+                    <span class="font-mono">&lt;sniffle&gt;</span>
+                  </button>
+                  <button type="button" class="emotion-tag-btn px-2 py-1 text-xs bg-dark-700 hover:bg-dark-600 text-purple-300 hover:text-white rounded border border-dark-600 hover:border-purple-500 transition-colors" data-tag="groan">
+                    <span class="font-mono">&lt;groan&gt;</span>
+                  </button>
+                  <button type="button" class="emotion-tag-btn px-2 py-1 text-xs bg-dark-700 hover:bg-dark-600 text-purple-300 hover:text-white rounded border border-dark-600 hover:border-purple-500 transition-colors" data-tag="yawn">
+                    <span class="font-mono">&lt;yawn&gt;</span>
+                  </button>
+                  <button type="button" class="emotion-tag-btn px-2 py-1 text-xs bg-dark-700 hover:bg-dark-600 text-purple-300 hover:text-white rounded border border-dark-600 hover:border-purple-500 transition-colors" data-tag="gasp">
+                    <span class="font-mono">&lt;gasp&gt;</span>
+                  </button>
+                </div>
+
                 <div class="relative">
-                  <textarea 
-                    name="text" 
-                    id="text" 
-                    rows="4" 
+                  <textarea
+                    name="text"
+                    id="text"
+                    rows="4"
                     maxlength="8192"
                     class="block w-full rounded-md border-dark-600 bg-dark-700 text-white shadow-sm focus:border-primary-500 focus:ring-primary-500 focus:ring-offset-dark-800 sm:text-sm px-3 py-2"
                     placeholder="Enter text to convert to speech..."
@@ -691,7 +723,35 @@
       
       // Initialize char count
       charCount.textContent = textArea.value.length;
-      
+
+      // Emotion tag insertion
+      const emotionTagButtons = document.querySelectorAll('.emotion-tag-btn');
+      emotionTagButtons.forEach(button => {
+        button.addEventListener('click', function() {
+          const tag = this.getAttribute('data-tag');
+          const tagText = `<${tag}>`;
+
+          // Get current cursor position
+          const startPos = textArea.selectionStart;
+          const endPos = textArea.selectionEnd;
+
+          // Insert tag at cursor position
+          const textBefore = textArea.value.substring(0, startPos);
+          const textAfter = textArea.value.substring(endPos);
+          textArea.value = textBefore + tagText + textAfter;
+
+          // Update character count
+          charCount.textContent = textArea.value.length;
+
+          // Set cursor position after the inserted tag
+          const newCursorPos = startPos + tagText.length;
+          textArea.setSelectionRange(newCursorPos, newCursorPos);
+
+          // Focus back on textarea
+          textArea.focus();
+        });
+      });
+
       // Language selection
       const languageOptions = document.querySelectorAll('.language-option');
       const voiceCards = document.querySelectorAll('.voice-card');
